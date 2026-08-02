@@ -157,6 +157,11 @@ table.fc td b{font-size:13px;font-weight:800;}
   padding:9px 11px;border-radius:12px;background:rgba(255,77,141,.22);border:1px solid var(--ac);
   backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);}
 #upd.on{display:flex;}
+#radar{position:fixed;left:10px;right:10px;bottom:calc(70px + var(--sab));z-index:21;
+  display:none;align-items:center;gap:8px;padding:6px 10px 2px;}
+#radar.on{display:flex;}
+#radar .chip{min-height:40px;min-width:44px;justify-content:center;}
+#radar input[type=range]::-webkit-slider-thumb{width:18px;height:18px;margin-top:-7px;}
 </style>
 </head>
 <body>
@@ -227,6 +232,10 @@ table.fc td b{font-size:13px;font-weight:800;}
 
     <!-- 解析 -->
     <div class="pane" id="pAna">
+      <div class="h">本日のピーク（毎時解析）</div>
+      <div class="row"><button class="chip" id="btnPeak">本日のピークを解析</button></div>
+      <div class="card" id="peakBox"><div class="mut">「解析」を押すと、今日0時〜現在の毎時データから全国の最高気温・最高WBGTと発生時刻を算出します（約15〜25秒）。</div></div>
+
       <div class="h">全国サマリー</div>
       <div class="card" id="statBox"><div class="mut">読み込み中…</div></div>
       <div class="card" id="wbgtBox" style="display:none;"></div>
@@ -310,6 +319,14 @@ table.fc td b{font-size:13px;font-weight:800;}
   <button class="nv" data-p="spc"><span class="ic">◇</span>仕様</button>
 </nav>
 
+<div id="radar" class="glass">
+  <button class="chip" id="rPlay">▶</button>
+  <div style="flex:1;">
+    <div id="rLbl" class="mut" style="margin:2px 0 0 2px;">—</div>
+    <input type="range" id="rSl" min="0" max="0" value="0" step="1" style="height:30px;" />
+  </div>
+</div>
+
 <div id="toast"></div>
 <div id="boot">
   <div class="lg">気象<span>3D</span></div>
@@ -325,7 +342,7 @@ table.fc td b{font-size:13px;font-weight:800;}
    ===================================================================== */
 
 /* ===== 1. CONFIG ===== */
-var APP_VERSION = '2.1.3';
+var APP_VERSION = '2.2.0';
 
 var CFG = {
   WORLD:128,
@@ -1020,6 +1037,7 @@ function loadRainTimes(){
     var idx=0; for(i=0;i<out.length;i++) if(out[i].basetime===out[i].validtime) idx=i;
     ST.rainIdx=out.length?idx:0;
     $('rainSl').max=Math.max(0,out.length-1); $('rainSl').value=ST.rainIdx;
+    $('rSl').max=Math.max(0,out.length-1); $('rSl').value=ST.rainIdx;
     return out;
   });
 }
@@ -1038,11 +1056,13 @@ function showRain(idx){
   if(!ST.rainTimes.length) return Promise.resolve();
   idx=clamp(idx,0,ST.rainTimes.length-1); ST.rainIdx=idx;
   var t=ST.rainTimes[idx], fc=(t.validtime!==t.basetime);
-  $('rainTimeLbl').innerHTML='<span class="sw" style="display:inline-block;width:9px;height:9px;background:'+
+  var lbl='<span class="sw" style="display:inline-block;width:9px;height:9px;background:'+
     (fc?'var(--ac)':'var(--cy)')+';margin-right:6px;vertical-align:middle;"></span>'+
     fmtValid(t.validtime)+' '+(fc?'予測':'実況');
+  $('rainTimeLbl').innerHTML=lbl;
+  $('rLbl').innerHTML=lbl;
   $('stRain').textContent=fmtValid(t.validtime);
-  $('rainSl').value=idx;
+  $('rainSl').value=idx; $('rSl').value=idx;
   var z=CFG.RAIN_Z, r=tileRange(z), size=CFG.WORLD/r.n, jobs=[],x,y;
   for(x=r.x0;x<=r.x1;x++) for(y=r.y0;y<=r.y1;y++) jobs.push({x:x,y:y});
   clearRain();
@@ -1183,6 +1203,87 @@ function renderTyphoon(){
   gTy.visible=ST.tyOn;
 }
 
+/* ===== 15.5 本日のピーク解析 ===== */
+var PEAK={done:false,day:''};
+function peakBars(arr,unit,peakIdx,stops,min,max){
+  var mx=-1e9,mn=1e9,i;
+  for(i=0;i<arr.length;i++){ if(arr[i].v===null) continue;
+    if(arr[i].v>mx)mx=arr[i].v; if(arr[i].v<mn)mn=arr[i].v; }
+  if(mx<=-1e9) return '<div class="mut">データなし</div>';
+  var h='<div style="display:flex;align-items:flex-end;gap:2px;height:56px;margin:6px 0 2px;">';
+  for(i=0;i<arr.length;i++){
+    var v=arr[i].v;
+    var hp=(v===null)?2:Math.max(3,Math.round((v-mn)/((mx-mn)||1)*52)+3);
+    var t=(v===null)?0:clamp((v-min)/(max-min),0,1);
+    h+='<div style="flex:1;height:'+hp+'px;border-radius:2px 2px 0 0;background:'+css(t,stops)+
+       (i===peakIdx?';box-shadow:0 0 8px #fff;outline:1px solid #fff':'')+'"></div>';
+  }
+  h+='</div><div style="display:flex;justify-content:space-between;" class="mut"><span>'+arr[0].h+'時</span><span>'+arr[arr.length-1].h+'時</span></div>';
+  return h;
+}
+function analyzePeak(){
+  var b=$('btnPeak'); b.disabled=true;
+  var d=ST.obsDate||new Date();
+  var y=d.getFullYear(),mo=d.getMonth(),da=d.getDate();
+  var nowH=d.getHours();
+  var day=''+y+pad2(mo+1)+pad2(da);
+  var hours=[]; for(var hh=1;hh<=nowH;hh++) hours.push(hh);
+  if(!hours.length){ $('peakBox').innerHTML='<div class="mut">本日分のデータがまだありません</div>'; b.disabled=false; return; }
+  var tArr=[], wArr=[];
+  var bestT={v:-1e9}, bestW={v:-1e9}, i=0;
+  function one(){
+    if(i>=hours.length){ done(); return; }
+    var hh=hours[i];
+    b.textContent='解析中… '+(i+1)+'/'+hours.length;
+    getJSON(EP.AME_MAP+day+pad2(hh)+'0000.json').then(function(o){
+      var snapDate=new Date(y,mo,da,hh,0,0);
+      var mT=null,mTn='',mW=null,mWn='',id;
+      for(id in o){
+        var st=ST.table[id]; if(!st||!st.lat) continue;
+        var T=num(o[id].temp);
+        if(T!==null&&(mT===null||T>mT)){ mT=T; mTn=st.kjName||id; }
+        var RH=num(o[id].humidity);
+        if(T!==null&&RH!==null){
+          var lat=st.lat[0]+st.lat[1]/60, lon=st.lon[0]+st.lon[1]/60;
+          var W=calcWBGT(T,RH,num(o[id].wind),num(o[id].sun1h),lat,lon,snapDate);
+          if(W!==null&&(mW===null||W>mW)){ mW=W; mWn=st.kjName||id; }
+        }
+      }
+      tArr.push({h:hh,v:mT}); wArr.push({h:hh,v:mW});
+      if(mT!==null&&mT>bestT.v) bestT={v:mT,h:hh,n:mTn};
+      if(mW!==null&&mW>bestW.v) bestW={v:mW,h:hh,n:mWn};
+    }).catch(function(){ tArr.push({h:hh,v:null}); wArr.push({h:hh,v:null}); })
+      .then(function(){ i++; one(); });
+  }
+  function done(){
+    // 現在時刻の観測値も反映（毎時0分より新しいピークを拾う）
+    var vals={t:null,tn:'',w:null,wn:''}, j;
+    for(j=0;j<ST.stations.length;j++){
+      var sv=ST.stations[j];
+      if(sv.temp!==null&&(vals.t===null||sv.temp>vals.t)){ vals.t=sv.temp; vals.tn=sv.name; }
+      if(sv.wbgt!==null&&(vals.w===null||sv.wbgt>vals.w)){ vals.w=sv.wbgt; vals.wn=sv.name; }
+    }
+    var hmNow=ST.obsHM||(pad2(nowH)+':00');
+    if(vals.t!==null&&vals.t>bestT.v) bestT={v:vals.t,h:hmNow,n:vals.tn,now:true};
+    if(vals.w!==null&&vals.w>bestW.v) bestW={v:vals.w,h:hmNow,n:vals.wn,now:true};
+    var pT=-1,pW=-1;
+    for(j=0;j<tArr.length;j++){ if(tArr[j].v===bestT.v) pT=j; if(wArr[j].v===bestW.v) pW=j; }
+    function hStr(x){ return x.now?x.h:(pad2(x.h)+':00'); }
+    var M=METRICS.temp, MW=METRICS.wbgt;
+    $('peakBox').innerHTML=
+      '<div class="kv"><span>本日の最高気温</span><b style="color:'+metricColorCSS('temp',bestT.v)+'">'+bestT.v.toFixed(1)+'℃</b></div>'+
+      '<div class="kv"><span>ピーク</span><b>'+hStr(bestT)+' ／ '+bestT.n+'</b></div>'+
+      peakBars(tArr,'℃',pT,M.stops,M.min,M.max)+
+      '<div class="kv" style="margin-top:10px;"><span>本日の最高WBGT</span><b style="color:'+metricColorCSS('wbgt',bestW.v)+'">'+bestW.v.toFixed(1)+'</b></div>'+
+      '<div class="kv"><span>ピーク</span><b>'+hStr(bestW)+' ／ '+bestW.n+'</b></div>'+
+      peakBars(wArr,'',pW,MW.stops,MW.min,MW.max)+
+      '<div class="mut" style="margin-top:6px;">毎時00分の全国アメダス＋最新観測（'+ST.obsTime+'）から算出。棒＝各時刻の全国最大値。</div>';
+    PEAK={done:true,day:day};
+    b.textContent='再解析'; b.disabled=false;
+  }
+  one();
+}
+
 /* ===== 16. 週間予報 ===== */
 var FC_CITIES=[['札幌','016000'],['盛岡','030000'],['仙台','040000'],['新潟','150000'],
   ['東京','130000'],['名古屋','230000'],['大阪','270000'],['広島','340000'],
@@ -1247,6 +1348,8 @@ function loadChart(){
 
 /* ===== 18. UI ===== */
 function syncBtns(){
+  $('radar').classList.toggle('on', ST.rainOn && ST.tab==='map');
+  $('rPlay').textContent=ST.playing?'⏸':'▶';
   $('btnRain').classList.toggle('on',ST.rainOn); $('btnRain').classList.toggle('off',!ST.rainOn);
   $('btnTy').classList.toggle('on',ST.tyOn); $('btnTy').classList.toggle('off',!ST.tyOn);
   $('btnRainSheet').textContent='雨雲 '+(ST.rainOn?'ON':'OFF'); $('btnRainSheet').classList.toggle('on',ST.rainOn);
@@ -1270,6 +1373,7 @@ function loadSet(){
 }
 function openTab(p){
   ST.tab=p;
+  $('radar').classList.toggle('on', ST.rainOn && p==='map');
   qsa('#nav .nv').forEach(function(x){ x.classList.toggle('on',x.dataset.p===p); });
   qsa('.pane').forEach(function(x){ x.classList.remove('on'); });
   if(p==='map'){ $('sheet').classList.remove('open'); return; }
@@ -1293,9 +1397,12 @@ function initUI(){
   $('btnRainSheet').addEventListener('click',function(){ $('btnRain').click(); });
   $('btnTy').addEventListener('click',function(){ ST.tyOn=!ST.tyOn; gTy.visible=ST.tyOn; syncBtns(); saveSet(); });
   $('rainSl').addEventListener('input',function(){ stopPlay(); showRain(parseInt(this.value,10)); });
+  $('rSl').addEventListener('input',function(){ stopPlay(); showRain(parseInt(this.value,10)); });
+  $('rPlay').addEventListener('click',function(){ ST.playing?stopPlay():startPlay(); });
   $('btnPlay').addEventListener('click',function(){ ST.playing?stopPlay():startPlay(); });
   $('btnTyFly').addEventListener('click',function(){
     if(ST.tyFocus){ openTab('map'); flyTo(ST.tyFocus.lon,ST.tyFocus.lat,8); } else toast('追尾対象の台風がありません'); });
+  $('btnPeak').addEventListener('click',function(){ analyzePeak(); });
   $('btnFc').addEventListener('click',function(){ var b=this; b.disabled=true;
     loadForecast().then(function(){ b.disabled=false; }); });
   $('btnChart').addEventListener('click',function(){ loadChart(); });
