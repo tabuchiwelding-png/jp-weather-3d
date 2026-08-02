@@ -325,12 +325,13 @@ table.fc td b{font-size:13px;font-weight:800;}
    ===================================================================== */
 
 /* ===== 1. CONFIG ===== */
-var APP_VERSION = '2.1.1';
+var APP_VERSION = '2.1.2';
 
 var CFG = {
   WORLD:128,
   CENTER:{lon:137.0, lat:36.0},
   BBOX:{w:122, e:149, s:23, n:46.5},
+  BBOX_WIDE:{w:96, e:170, s:2, n:60},   // ズームアウト時の周辺域
   MAP_Z_LOW:5, MAP_Z_HI:7, RAIN_Z:5,
   SEG:168,
   CELL:0.20, R_SEARCH:0.20, R_COV0:0.075, R_COV1:0.175,
@@ -344,6 +345,7 @@ var EP = {
   AME_TIME: 'https://www.jma.go.jp/bosai/amedas/data/latest_time.txt',
   AME_MAP:  'https://www.jma.go.jp/bosai/amedas/data/map/',
   SAT:      'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/',
+  GLOBE:    'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/',
   PALE:     'https://cyberjapandata.gsi.go.jp/xyz/pale/',
   NOWC_T1:  'https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json',
   NOWC_T2:  'https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N2.json',
@@ -392,9 +394,9 @@ function wX(lon){ return (projX(lon)-CX)*CFG.WORLD; }
 function wZ(lat){ return (projY(lat)-CY)*CFG.WORLD; }
 function wXpx(px){ return (px-CX)*CFG.WORLD; }
 function wZpy(py){ return (py-CY)*CFG.WORLD; }
-function tileRange(z){ var n=Math.pow(2,z);
-  return { z:z, n:n, x0:Math.floor(projX(CFG.BBOX.w)*n), x1:Math.floor(projX(CFG.BBOX.e)*n),
-           y0:Math.floor(projY(CFG.BBOX.n)*n), y1:Math.floor(projY(CFG.BBOX.s)*n) }; }
+function tileRange(z,box){ box=box||CFG.BBOX; var n=Math.pow(2,z);
+  return { z:z, n:n, x0:Math.floor(projX(box.w)*n), x1:Math.floor(projX(box.e)*n),
+           y0:Math.floor(projY(box.n)*n), y1:Math.floor(projY(box.s)*n) }; }
 
 /* ===== 4. METRICS ===== */
 var METRICS = {
@@ -452,7 +454,7 @@ var RAIN_LUT=[{c:[242,242,255],t:'0.1〜1'},{c:[160,210,255],t:'1〜5'},{c:[33,1
 
 /* ===== 5. STATE ===== */
 var ST = {
-  metric:'temp', surf:true, relief:0.5, labels:true, opacity:0.82,
+  metric:'temp', surf:true, relief:0, labels:true, opacity:0.52,
   rainOn:false, tyOn:true, hiRes:true, base:'sat', gridOn:true,
   playing:false, rainTimes:[], rainIdx:0,
   table:null, obs:null, obsTime:'', obsDate:null, stations:[], lastFetch:0,
@@ -630,13 +632,16 @@ function loadTexture(url,perm){
 function baseURL(z,x,y){
   return ST.base==='sat' ? (EP.SAT+z+'/'+x+'/'+y+'.jpg') : (EP.PALE+z+'/'+x+'/'+y+'.png');
 }
-var mapTiles={low:[],hi:[]};
-function buildMapLayer(z,store,yPos,onProg){
-  var r=tileRange(z), size=CFG.WORLD/r.n, jobs=[],x,y;
+var mapTiles={wide:[],low:[],hi:[]};
+function buildMapLayer(z,store,yPos,onProg,box){
+  var r=tileRange(z,box), size=CFG.WORLD/r.n, jobs=[],x,y;
   for(x=r.x0;x<=r.x1;x++) for(y=r.y0;y<=r.y1;y++) jobs.push({x:x,y:y});
   var total=jobs.length, done=0, i=0;
   function one(j){
-    return loadTexture(baseURL(z,j.x,j.y),true).then(function(tx){
+    var url = (store===mapTiles.wide)
+      ? (EP.GLOBE + z + '/' + j.y + '/' + j.x + '.jpeg')   // GIBSは {z}/{y}/{x}
+      : baseURL(z,j.x,j.y);
+    return loadTexture(url,true).then(function(tx){
       var m=new THREE.Mesh(new THREE.PlaneGeometry(size,size),makeTileMat(tx));
       m.rotation.x=-Math.PI/2;
       m.position.set(wXpx((j.x+0.5)/r.n),yPos,wZpy((j.y+0.5)/r.n));
@@ -756,11 +761,13 @@ var SURF_VS=['attribute float aVal; attribute float aCov;',
  '  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }'].join('\n');
 var SURF_FS=['uniform sampler2D ramp; uniform float uMin,uMax,uBands,uOp;',
  'varying float vVal; varying float vCov;',
- 'void main(){ if(vCov<=0.004) discard;',
+ 'void main(){ if(vCov<=0.02) discard;',
  '  float t=(vVal-uMin)/(uMax-uMin);',
  '  if(uBands>0.5) t=(floor(t*uBands)+0.5)/uBands;',
  '  t=clamp(t,0.002,0.998);',
- '  gl_FragColor=vec4(texture2D(ramp,vec2(t,0.5)).rgb, uOp*clamp(vCov,0.0,1.0)); }'].join('\n');
+ '  vec3 col=texture2D(ramp,vec2(t,0.5)).rgb;',
+ '  float edge=smoothstep(0.02,0.30,vCov);',
+ '  gl_FragColor=vec4(col, uOp*edge); }'].join('\n');
 
 function buildSurface(){
   var x0=wX(CFG.BBOX.w), x1=wX(CFG.BBOX.e), z0=wZ(CFG.BBOX.n), z1=wZ(CFG.BBOX.s);
@@ -776,7 +783,7 @@ function buildSurface(){
     uniforms:{ ramp:{value:SURF.ramp[ST.metric]}, uMin:{value:M.min}, uMax:{value:M.max},
       uBands:{value:M.bands}, uOp:{value:ST.opacity}, uH:{value:0} },
     vertexShader:SURF_VS, fragmentShader:SURF_FS,
-    transparent:true, depthWrite:false, side:THREE.DoubleSide });
+    transparent:true, depthWrite:false, side:THREE.FrontSide });
   SURF.mesh=new THREE.Mesh(geo,SURF.mat);
   SURF.mesh.position.set((x0+x1)/2, 0.06, (z0+z1)/2);
   SURF.mesh.renderOrder=1; SURF.mesh.frustumCulled=false;
@@ -1340,8 +1347,9 @@ function main(){
   if(!window.THREE){ boot(100,'Three.js の読み込みに失敗しました'); return; }
   loadSet(); initThree(); initControls(); initLabels(); initUI();
   gGrid.visible=ST.gridOn; camHome(); animate();
-  boot(6,'衛星タイルを読み込み中…');
-  buildMapLayer(CFG.MAP_Z_LOW,mapTiles.low,0,function(p){ boot(6+p*14,'衛星地図（広域）'); })
+  boot(4,'衛星タイルを読み込み中…');
+  buildMapLayer(4,mapTiles.wide,-0.01,function(p){ boot(4+p*6,'周辺域'); },CFG.BBOX_WIDE)
+    .then(function(){ return buildMapLayer(CFG.MAP_Z_LOW,mapTiles.low,0,function(p){ boot(10+p*10,'衛星地図（広域）'); }); })
     .then(function(){ boot(20,'衛星地図（高精細）');
       return buildMapLayer(CFG.MAP_Z_HI,mapTiles.hi,0.004,function(p){ boot(20+p*32,'衛星地図（高精細）'); }); })
     .then(function(){
