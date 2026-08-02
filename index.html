@@ -3,287 +3,316 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<meta name="theme-color" content="#04070f" />
-<meta name="description" content="日本の気温・雨雲・台風・天気図をリアルタイムに3D表示する単一ファイルWebアプリ" />
-<title>JP WEATHER 3D</title>
+<meta name="theme-color" content="#05070c" />
+<meta name="description" content="日本の気温・暑さ指数WBGT・雨雲・台風を衛星地図上に3D可視化する単一ファイルWebアプリ" />
+<title>気象3D</title>
 <style>
 /* ===== 0. CSS VARIABLES ===== */
 :root{
-  --bg:#04070f; --bg2:#070d1a;
-  --panel:rgba(8,15,28,.88); --panel2:rgba(14,24,42,.92);
-  --line:rgba(90,200,255,.22); --line2:rgba(90,200,255,.45);
-  --cy:#39d7ff; --cy2:#0090ff; --mg:#ff3ea5; --yl:#ffd400;
-  --og:#ff8a00; --rd:#ff3b30; --gr:#00e58a; --pp:#a56bff;
-  --tx:#e9f6ff; --dim:#8098b2;
-  --tap:44px; --r:12px;
+  --bg:#05070c;
+  --ac:#ff4d8d;            /* アクセント（震源3D準拠） */
+  --cy:#39d7ff;
+  --glass:rgba(10,13,20,.70);
+  --glass2:rgba(14,18,28,.92);
+  --line:rgba(255,255,255,.10);
+  --line2:rgba(255,255,255,.22);
+  --tx:#f2f6fb; --dim:#93a3b8;
+  --tap:44px; --r:14px;
   --fs-l:15px; --fs-m:12px; --fs-s:10px; --fs-xs:9px;
   --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
 }
-/* ===== 0-1. BASE ===== */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);}
-body{
-  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
-  color:var(--tx);font-size:var(--fs-m);line-height:1.45;
-  -webkit-user-select:none;user-select:none;overscroll-behavior:none;
-}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+  color:var(--tx);font-size:var(--fs-m);line-height:1.45;-webkit-user-select:none;user-select:none;overscroll-behavior:none;}
 #stage{position:fixed;inset:0;touch-action:none;}
 canvas{display:block;}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:var(--r);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);}
 
-/* ===== 0-2. HEADER ===== */
-#hd{
-  position:fixed;top:0;left:0;right:0;z-index:20;
-  padding:calc(var(--sat) + 6px) 10px 6px;
-  display:flex;align-items:center;gap:8px;
-  background:linear-gradient(180deg,rgba(4,7,15,.92),rgba(4,7,15,0));
-  pointer-events:none;
-}
-#hd .ttl{font-size:var(--fs-l);font-weight:800;letter-spacing:.06em;
-  background:linear-gradient(90deg,var(--cy),var(--mg));-webkit-background-clip:text;background-clip:text;color:transparent;}
-#hd .ver{font-size:var(--fs-xs);color:var(--dim);letter-spacing:.08em;}
-#hd .spacer{flex:1;}
-#hd .btn{pointer-events:auto;}
-.obsTime{font-size:var(--fs-s);color:var(--cy);letter-spacing:.04em;white-space:nowrap;}
+/* ===== BRAND ===== */
+#brand{position:fixed;left:10px;top:calc(var(--sat) + 8px);z-index:20;display:flex;gap:9px;align-items:center;
+  padding:8px 16px 8px 10px;}
+#brand .bar{width:4px;height:34px;border-radius:2px;background:var(--ac);flex:none;}
+#brand .b1{font-size:19px;font-weight:800;letter-spacing:.02em;line-height:1.05;}
+#brand .b1 span{font-size:13px;font-weight:700;color:var(--dim);margin-left:1px;}
+#brand .b2{font-size:var(--fs-s);color:var(--dim);letter-spacing:.04em;margin-top:2px;}
 
-/* ===== 0-3. BUTTONS ===== */
-.btn{
-  min-height:var(--tap);min-width:var(--tap);
-  display:inline-flex;align-items:center;justify-content:center;gap:5px;
-  padding:0 12px;border-radius:var(--r);
-  background:var(--panel);border:1px solid var(--line);
-  color:var(--tx);font-size:var(--fs-m);font-weight:600;
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
-  cursor:pointer;transition:.15s;
-}
-.btn:active{transform:scale(.96);border-color:var(--line2);}
-.btn.on{background:linear-gradient(135deg,rgba(57,215,255,.28),rgba(255,62,165,.22));border-color:var(--cy);color:#fff;
-  box-shadow:0 0 14px rgba(57,215,255,.35);}
-.btn.sm{min-height:34px;padding:0 10px;font-size:var(--fs-s);border-radius:9px;}
-.btn[disabled]{opacity:.45;pointer-events:none;}
+/* ===== TOOLS ===== */
+#tools{position:fixed;right:10px;top:calc(var(--sat) + 8px);z-index:20;display:flex;gap:8px;}
+#layers{position:fixed;right:10px;top:calc(var(--sat) + 60px);z-index:20;display:flex;gap:8px;}
+.rb{width:var(--tap);height:var(--tap);border-radius:13px;display:flex;align-items:center;justify-content:center;
+  background:var(--glass);border:1px solid var(--line);color:var(--tx);font-size:17px;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);cursor:pointer;transition:.15s;}
+.rb:active{transform:scale(.94);}
+.rb.on{border-color:var(--ac);color:#fff;box-shadow:0 0 12px rgba(255,77,141,.45);}
+.rb.off{opacity:.4;}
 
-/* ===== 0-4. SIDE TOOLS ===== */
-#tools{
-  position:fixed;right:8px;top:calc(var(--sat) + 58px);z-index:19;
-  display:flex;flex-direction:column;gap:6px;
-}
+/* ===== STATUS ===== */
+#status{position:fixed;left:14px;right:112px;top:calc(var(--sat) + 62px);z-index:19;
+  display:flex;align-items:center;gap:8px;font-size:var(--fs-m);color:var(--dim);pointer-events:none;}
+#status .pdot{width:8px;height:8px;border-radius:50%;background:var(--ac);flex:none;box-shadow:0 0 8px var(--ac);}
+#stTxt{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#stClock{color:var(--tx);font-variant-numeric:tabular-nums;}
 
-/* ===== 0-5. LEGEND ===== */
-#legend{
-  position:fixed;left:8px;top:calc(var(--sat) + 60px);z-index:18;
-  width:132px;padding:8px 9px;border-radius:var(--r);
-  background:var(--panel);border:1px solid var(--line);
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
-}
-#legend .lgTtl{font-size:var(--fs-s);color:var(--dim);letter-spacing:.06em;margin-bottom:5px;}
-#lgBar{height:9px;border-radius:5px;border:1px solid rgba(255,255,255,.15);}
-#lgLbl{display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--dim);margin-top:3px;}
+/* ===== SUB TABS ===== */
+#subtabs{position:fixed;left:10px;top:calc(var(--sat) + 92px);z-index:19;display:flex;gap:16px;padding:0 4px;}
+.sb{background:transparent;border:0;padding:4px 0 8px;color:var(--dim);font-size:var(--fs-m);font-weight:700;
+  cursor:pointer;position:relative;min-height:34px;}
+.sb.on{color:#fff;}
+.sb.on::after{content:"";position:absolute;left:0;right:0;bottom:2px;height:2px;background:var(--ac);border-radius:1px;}
 
-/* ===== 0-6. BOTTOM SHEET ===== */
-#sheet{
-  position:fixed;left:0;right:0;bottom:0;z-index:22;
-  background:var(--panel);border-top:1px solid var(--line);
-  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  padding-bottom:var(--sab);
-  transform:translateY(0);transition:transform .25s ease;
-}
-#sheet.hide{transform:translateY(calc(100% - var(--sab) - 54px));}
-#tabs{display:flex;height:54px;align-items:stretch;}
-#tabs .tab{
-  flex:1;min-height:var(--tap);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-  font-size:var(--fs-xs);color:var(--dim);font-weight:700;letter-spacing:.04em;
-  border:0;background:transparent;cursor:pointer;border-top:2px solid transparent;
-}
-#tabs .tab .ic{font-size:16px;line-height:1;}
-#tabs .tab.on{color:var(--cy);border-top-color:var(--cy);background:rgba(57,215,255,.07);}
-#body{max-height:40vh;overflow-y:auto;-webkit-overflow-scrolling:touch;
-  padding:10px 12px 14px;border-top:1px solid rgba(255,255,255,.06);}
-.pane{display:none;}
-.pane.on{display:block;}
-.row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:9px;}
-.h{font-size:var(--fs-s);color:var(--dim);letter-spacing:.1em;margin:2px 0 6px;font-weight:700;}
-.card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:8px;}
-.kv{display:flex;justify-content:space-between;gap:8px;font-size:var(--fs-m);padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.07);}
+/* ===== LEGEND ===== */
+#legend{position:fixed;left:12px;top:calc(var(--sat) + 132px);z-index:18;padding:2px 4px;}
+#lgTtl{font-size:var(--fs-m);color:var(--dim);margin-bottom:6px;font-weight:700;}
+.lgRow{display:flex;align-items:center;gap:8px;font-size:var(--fs-m);padding:2px 0;color:var(--tx);
+  text-shadow:0 1px 3px #000;}
+.sw{width:17px;height:17px;border-radius:50%;flex:none;box-shadow:0 0 6px rgba(0,0,0,.7);}
+.lgRow span.n{font-size:var(--fs-s);color:var(--dim);}
+
+/* ===== SUMMARY (right) ===== */
+#summary{position:fixed;right:12px;top:calc(var(--sat) + 122px);z-index:18;width:176px;text-align:right;
+  pointer-events:none;text-shadow:0 1px 4px #000;}
+#sumSub{font-size:var(--fs-s);color:var(--dim);}
+#sumBig{font-size:30px;font-weight:800;line-height:1.1;letter-spacing:-.02em;}
+#sumSml{font-size:var(--fs-s);color:var(--dim);margin-bottom:6px;}
+#hist{display:flex;align-items:flex-end;gap:2px;height:44px;justify-content:flex-end;}
+#hist i{width:8px;border-radius:2px 2px 0 0;display:block;opacity:.9;}
+
+/* ===== VERTICAL SCALE ===== */
+#vscale{position:fixed;right:22px;top:calc(var(--sat) + 258px);z-index:18;width:44px;
+  display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;text-shadow:0 1px 3px #000;}
+#vscale span{font-size:var(--fs-s);color:var(--dim);}
+#vbar{width:5px;height:180px;border-radius:3px;border:1px solid rgba(255,255,255,.18);}
+#vdot{position:absolute;width:11px;height:11px;border-radius:50%;border:2px solid #fff;left:16px;display:none;}
+
+/* ===== CITY LABELS ===== */
+#labels{position:fixed;inset:0;z-index:15;pointer-events:none;}
+.lab{position:absolute;transform:translate(-50%,-100%);text-align:center;white-space:nowrap;
+  font-size:var(--fs-xs);color:#d9e8f7;text-shadow:0 0 4px #000,0 0 9px #000;}
+.lab b{display:block;font-size:15px;font-weight:800;color:#fff;text-shadow:0 0 5px #000,0 1px 3px #000;}
+.lab i{display:block;width:5px;height:5px;border-radius:50%;background:#fff;margin:2px auto 0;box-shadow:0 0 5px #000;}
+
+/* ===== INFO ===== */
+#info{position:fixed;left:12px;right:12px;top:calc(var(--sat) + 128px);z-index:24;display:none;padding:12px 14px;}
+#info.on{display:block;}
+#info .x{position:absolute;right:2px;top:2px;width:38px;height:38px;display:flex;align-items:center;justify-content:center;color:var(--dim);}
+
+/* ===== BOTTOM NAV ===== */
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:26;display:flex;height:calc(62px + var(--sab));
+  padding-bottom:var(--sab);background:rgba(6,8,13,.92);border-top:1px solid var(--line);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);}
+.nv{flex:1;min-height:var(--tap);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  background:transparent;border:0;color:var(--dim);font-size:var(--fs-s);font-weight:700;cursor:pointer;position:relative;}
+.nv .ic{font-size:17px;line-height:1;}
+.nv.on{color:var(--ac);}
+.nv.on::after{content:"";position:absolute;left:26%;right:26%;bottom:6px;height:3px;background:var(--ac);border-radius:2px;}
+
+/* ===== SHEET ===== */
+#sheet{position:fixed;left:0;right:0;bottom:calc(62px + var(--sab));z-index:25;height:70vh;
+  background:rgba(8,10,16,.96);border-top:1px solid var(--line);border-radius:18px 18px 0 0;
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  transform:translateY(102%);transition:transform .28s cubic-bezier(.3,.9,.3,1);}
+#sheet.open{transform:translateY(0);}
+.grab{width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.22);margin:8px auto 4px;}
+#sheetBody{height:calc(70vh - 20px);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 14px 20px;}
+.pane{display:none;} .pane.on{display:block;}
+.h{font-size:var(--fs-s);color:var(--dim);letter-spacing:.12em;margin:12px 0 7px;font-weight:700;}
+.h:first-child{margin-top:2px;}
+.card{background:var(--glass2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:9px;}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.07);}
 .kv:last-child{border-bottom:0;}
 .kv b{font-weight:700;color:#fff;}
-.big{font-size:26px;font-weight:800;letter-spacing:.02em;}
 .mut{color:var(--dim);font-size:var(--fs-s);}
-details{border:1px solid var(--line);border-radius:10px;background:var(--panel2);margin-bottom:8px;overflow:hidden;}
-summary{min-height:var(--tap);display:flex;align-items:center;padding:0 12px;font-size:var(--fs-m);font-weight:700;
-  color:var(--cy);cursor:pointer;list-style:none;}
-summary::-webkit-details-marker{display:none;}
-summary::after{content:"＋";margin-left:auto;color:var(--dim);}
-details[open] summary::after{content:"−";}
-details .in{padding:2px 12px 12px;}
+.big{font-size:26px;font-weight:800;}
+.row{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:9px;}
+.chip{min-height:38px;padding:0 12px;border-radius:11px;display:inline-flex;align-items:center;
+  background:var(--glass2);border:1px solid var(--line);color:var(--tx);font-size:var(--fs-s);font-weight:700;cursor:pointer;}
+.chip.on{border-color:var(--ac);color:#fff;box-shadow:0 0 10px rgba(255,77,141,.35);}
+.chip:active{transform:scale(.96);}
+.chip[disabled]{opacity:.45;pointer-events:none;}
 input[type=range]{width:100%;height:var(--tap);background:transparent;-webkit-appearance:none;}
-input[type=range]::-webkit-slider-runnable-track{height:4px;background:linear-gradient(90deg,var(--cy2),var(--mg));border-radius:2px;}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;
-  background:#fff;box-shadow:0 0 10px var(--cy);margin-top:-9px;}
-#chartImg{width:100%;border-radius:10px;background:#fff;display:block;}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:linear-gradient(90deg,#2b74ff,var(--ac));border-radius:2px;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 0 10px var(--ac);margin-top:-9px;}
+table.fc{width:100%;border-collapse:collapse;font-size:var(--fs-s);}
+table.fc th,table.fc td{padding:5px 2px;text-align:center;border-bottom:1px solid rgba(255,255,255,.07);}
+table.fc th{color:var(--dim);font-weight:700;font-size:var(--fs-xs);}
+table.fc td.c{text-align:left;white-space:nowrap;padding-left:2px;}
+table.fc td b{font-size:13px;font-weight:800;}
+#chartImg{width:100%;border-radius:10px;background:#fff;display:block;margin-top:8px;}
 
-/* ===== 0-7. OVERLAY / TOAST ===== */
-#boot{
-  position:fixed;inset:0;z-index:60;
-  background:radial-gradient(120% 90% at 50% 18%,#0d1c33,#04070f 68%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
-  transition:opacity .4s;
-}
-#boot .lg{font-size:22px;font-weight:900;letter-spacing:.14em;
-  background:linear-gradient(90deg,var(--cy),var(--mg));-webkit-background-clip:text;background-clip:text;color:transparent;}
-#bar{width:64%;max-width:280px;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;}
-#barIn{height:100%;width:0%;background:linear-gradient(90deg,var(--cy),var(--mg));transition:width .25s;}
-#bootMsg{font-size:var(--fs-s);color:var(--dim);letter-spacing:.06em;min-height:14px;}
-#toast{
-  position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sab) + 76px);z-index:70;
-  background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:9px 14px;
-  font-size:var(--fs-m);color:var(--tx);opacity:0;pointer-events:none;transition:opacity .25s;max-width:88vw;text-align:center;
-}
+/* ===== BOOT / TOAST / UPDATE ===== */
+#boot{position:fixed;inset:0;z-index:60;background:radial-gradient(120% 90% at 50% 20%,#101c2e,#05070c 70%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .4s;}
+#boot .lg{font-size:23px;font-weight:900;letter-spacing:.16em;}
+#boot .lg span{color:var(--ac);}
+#bar{width:64%;max-width:280px;height:5px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;}
+#barIn{height:100%;width:0%;background:linear-gradient(90deg,var(--cy),var(--ac));transition:width .25s;}
+#bootMsg{font-size:var(--fs-s);color:var(--dim);min-height:14px;}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sab) + 78px);z-index:70;
+  background:var(--glass2);border:1px solid var(--line2);border-radius:11px;padding:9px 14px;
+  opacity:0;pointer-events:none;transition:opacity .25s;max-width:88vw;text-align:center;}
 #toast.on{opacity:1;}
-#upd{
-  position:fixed;left:8px;right:8px;top:calc(var(--sat) + 52px);z-index:65;
-  display:none;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--r);
-  background:linear-gradient(135deg,rgba(255,62,165,.25),rgba(57,215,255,.2));border:1px solid var(--mg);
-}
+#upd{position:fixed;left:12px;right:12px;top:calc(var(--sat) + 128px);z-index:65;display:none;align-items:center;gap:8px;
+  padding:9px 11px;border-radius:12px;background:rgba(255,77,141,.22);border:1px solid var(--ac);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);}
 #upd.on{display:flex;}
-#info{
-  position:fixed;left:8px;right:8px;top:calc(var(--sat) + 52px);z-index:23;display:none;
-  background:var(--panel);border:1px solid var(--line2);border-radius:var(--r);padding:10px 12px;
-  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
-}
-#info.on{display:block;}
-#info .x{position:absolute;right:4px;top:4px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;color:var(--dim);}
-.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:middle;}
 </style>
 </head>
 <body>
 
 <div id="stage"></div>
+<div id="labels"></div>
 
-<!-- ===== HEADER ===== -->
-<div id="hd">
+<div id="brand" class="glass">
+  <div class="bar"></div>
   <div>
-    <div class="ttl">JP WEATHER 3D</div>
-    <div class="ver">v<span id="vLbl"></span> ／ <span class="obsTime" id="obsT">--:--</span></div>
+    <div class="b1">気象<span>3D</span></div>
+    <div class="b2">大気観測機構　v<span id="vLbl"></span></div>
   </div>
-  <div class="spacer"></div>
-  <button class="btn" id="btnReload" aria-label="再取得">⟳</button>
+</div>
+
+<div id="tools">
+  <button class="rb" id="btnGeo" aria-label="現在地">⊕</button>
+  <button class="rb" id="btnHome" aria-label="全体表示">↺</button>
+  <button class="rb" id="btnCfg" aria-label="設定">⚙</button>
+</div>
+
+<div id="layers">
+  <button class="rb" id="btnRain" aria-label="雨雲">🌧</button>
+  <button class="rb" id="btnTy" aria-label="台風">🌀</button>
+</div>
+
+<div id="status">
+  <span class="pdot"></span>
+  <span id="stTxt">読み込み中…</span>
+  <span id="stClock">--:--</span>
+</div>
+
+<div id="subtabs">
+  <button class="sb on" data-metric="temp">地表気温</button>
+  <button class="sb" data-metric="wbgt">暑さ指数</button>
+  <button class="sb" data-metric="humidity">湿度</button>
+  <button class="sb" data-metric="wind">風</button>
+</div>
+
+<div id="legend">
+  <div id="lgTtl">気温 ℃</div>
+  <div id="lgBody"></div>
+</div>
+
+<div id="summary">
+  <div id="sumSub">全国アメダス</div>
+  <div id="sumBig">--</div>
+  <div id="sumSml">—</div>
+  <div id="hist"></div>
+</div>
+
+<div id="vscale">
+  <span class="vmax" id="vMax">--</span>
+  <div id="vbar"></div>
+  <span class="vmin" id="vMin">--</span>
 </div>
 
 <div id="upd">
-  <div style="flex:1;font-size:var(--fs-m);font-weight:700;">新しいバージョン <span id="newV"></span> があります</div>
-  <button class="btn sm" id="btnUpd">更新</button>
+  <div style="flex:1;font-weight:700;">新しいバージョン <span id="newV"></span></div>
+  <button class="chip" id="btnUpd">更新</button>
 </div>
 
-<div id="info"><div class="x" id="infoX">✕</div><div id="infoIn"></div></div>
+<div id="info" class="glass"><div class="x" id="infoX">✕</div><div id="infoIn"></div></div>
 
-<!-- ===== SIDE TOOLS ===== -->
-<div id="tools">
-  <button class="btn" id="btnHome" aria-label="全体表示">⌂</button>
-  <button class="btn" id="btnGeo" aria-label="現在地">◎</button>
-  <button class="btn" id="btnSheet" aria-label="パネル開閉">▾</button>
-</div>
-
-<!-- ===== LEGEND ===== -->
-<div id="legend">
-  <div class="lgTtl" id="lgTtl">気温 ℃</div>
-  <div id="lgBar"></div>
-  <div id="lgLbl"><span>-10</span><span>15</span><span>40</span></div>
-</div>
-
-<!-- ===== BOTTOM SHEET ===== -->
 <div id="sheet">
-  <div id="tabs">
-    <button class="tab on" data-p="p1"><span class="ic">🌡</span>気温</button>
-    <button class="tab" data-p="p2"><span class="ic">🌧</span>雨雲</button>
-    <button class="tab" data-p="p3"><span class="ic">🌀</span>台風</button>
-    <button class="tab" data-p="p4"><span class="ic">🗺</span>前線</button>
-    <button class="tab" data-p="p5"><span class="ic">⚙</span>設定</button>
-  </div>
-  <div id="body">
+  <div class="grab"></div>
+  <div id="sheetBody">
 
-    <!-- 気温 -->
-    <div class="pane on" id="p1">
-      <div class="h">アメダス 観測要素</div>
-      <div class="row">
-        <button class="btn sm on" data-metric="temp">気温</button>
-        <button class="btn sm" data-metric="precipitation1h">降水量/h</button>
-        <button class="btn sm" data-metric="wind">風速</button>
-        <button class="btn sm" data-metric="humidity">湿度</button>
-      </div>
-      <div class="row">
-        <button class="btn sm on" id="btnPillar">3D柱 ON</button>
-        <button class="btn sm" id="btnScaleUp">高さ ＋</button>
-        <button class="btn sm" id="btnScaleDn">高さ −</button>
-      </div>
+    <!-- 解析 -->
+    <div class="pane" id="pAna">
+      <div class="h">全国サマリー</div>
       <div class="card" id="statBox"><div class="mut">読み込み中…</div></div>
-      <details><summary>全国ランキング</summary><div class="in" id="rankBox"><div class="mut">—</div></div></details>
-      <div class="mut">出典：気象庁アメダス（10分毎更新）。柱をタップすると地点詳細。</div>
-    </div>
+      <div class="card" id="wbgtBox" style="display:none;"></div>
 
-    <!-- 雨雲 -->
-    <div class="pane" id="p2">
-      <div class="h">高解像度降水ナウキャスト</div>
+      <div class="h">雨雲（降水ナウキャスト）</div>
       <div class="row">
-        <button class="btn sm on" id="btnRain">雨雲 ON</button>
-        <button class="btn sm" id="btnRain3D">3D立体化</button>
-        <button class="btn sm" id="btnPlay">▶ 再生</button>
+        <button class="chip" id="btnPlay">▶ 再生</button>
+        <button class="chip" id="btnRainSheet">雨雲 表示</button>
       </div>
-      <div id="rainTimeLbl" class="mut" style="margin-bottom:2px;">—</div>
+      <div id="rainTimeLbl" class="mut">—</div>
       <input type="range" id="rainSl" min="0" max="0" value="0" step="1" />
       <div class="card" id="rainLg"></div>
-      <div class="mut">出典：気象庁 降水ナウキャスト（実況＋60分先予測 / 5分毎）。</div>
-    </div>
 
-    <!-- 台風 -->
-    <div class="pane" id="p3">
-      <div class="h">台風情報</div>
-      <div class="row">
-        <button class="btn sm on" id="btnTy">台風 ON</button>
-        <button class="btn sm" id="btnTyFly">追尾</button>
-      </div>
+      <div class="h">台風</div>
       <div id="tyBox"><div class="mut">読み込み中…</div></div>
-      <div class="mut">出典：気象庁 台風情報。実況＝シアン／予報＝マゼンタ。</div>
-    </div>
+      <div class="row"><button class="chip" id="btnTyFly">台風を追尾</button></div>
 
-    <!-- 天気図 -->
-    <div class="pane" id="p4">
       <div class="h">速報天気図（前線・気圧配置）</div>
-      <div class="row"><button class="btn sm" id="btnChart">最新を取得</button></div>
+      <div class="row"><button class="chip" id="btnChart">取得</button></div>
+      <div id="chartMsg" class="mut"></div>
       <img id="chartImg" alt="気象庁 速報天気図" style="display:none;" />
-      <div id="chartMsg" class="mut">「最新を取得」を押すと気象庁の速報天気図（梅雨前線・寒冷前線などを含む）を表示します。</div>
     </div>
 
-    <!-- 設定 -->
-    <div class="pane" id="p5">
+    <!-- 一覧 -->
+    <div class="pane" id="pLst">
+      <div class="h">主要都市 週間最高気温（気象庁）</div>
+      <div id="fcBox"><div class="mut">取得中…</div></div>
+      <div class="row"><button class="chip" id="btnFc">週間予報を再取得</button></div>
+      <div class="h">全国ランキング</div>
+      <div class="card" id="rankBox"><div class="mut">—</div></div>
+    </div>
+
+    <!-- 仕様 -->
+    <div class="pane" id="pSpc">
       <div class="h">表示設定</div>
       <div class="row">
-        <button class="btn sm on" id="btnStyle">地図：NEON</button>
-        <button class="btn sm on" id="btnHiRes">高精細 ON</button>
-        <button class="btn sm on" id="btnGrid">緯経線 ON</button>
+        <button class="chip on" id="btnBase">地図：衛星</button>
+        <button class="chip on" id="btnHiRes">高精細 ON</button>
+        <button class="chip on" id="btnGrid">緯経線 ON</button>
       </div>
-      <details><summary>データ更新</summary><div class="in">
+      <div class="row">
+        <button class="chip on" id="btnSurf">分布 ON</button>
+        <button class="chip" id="btnRelief">起伏 ＋</button>
+        <button class="chip on" id="btnLabels">都市名 ON</button>
+      </div>
+      <div class="h">分布の不透明度</div>
+      <input type="range" id="opSl" min="20" max="100" value="82" step="1" />
+
+      <div class="h">データ状態</div>
+      <div class="card">
         <div class="kv"><span>アメダス</span><b id="stAme">—</b></div>
         <div class="kv"><span>雨雲</span><b id="stRain">—</b></div>
         <div class="kv"><span>台風</span><b id="stTy">—</b></div>
-        <div class="row" style="margin-top:8px;"><button class="btn sm" id="btnClear">キャッシュ削除</button></div>
-      </div></details>
-      <details><summary>このアプリについて</summary><div class="in">
-        <div class="mut">
-        単一HTMLファイル / フレームワーク不使用 / Three.js r128。<br>
-        地図：国土地理院 淡色地図タイル（Webメルカトル・実測座標）。<br>
-        データ：気象庁 アメダス・降水ナウキャスト・台風情報・速報天気図。<br>
-        キャッシュ上限：localStorage 1.2MB / タイル200枚。<br>
+        <div class="kv"><span>自動更新</span><b>10分毎</b></div>
+      </div>
+      <div class="row"><button class="chip" id="btnReload">今すぐ再取得</button>
+        <button class="chip" id="btnClear">キャッシュ削除</button></div>
+
+      <div class="h">暑さ指数（WBGT）について</div>
+      <div class="card"><div class="mut">
+        アメダスの気温・湿度・風速・日照時間と太陽高度から、小野・登内(2014)の推定式で算出した<b>推定値</b>です。
+        環境省の実測・予測値とは一致しません。湿度を観測している地点のみを補間対象としています。
+      </div></div>
+
+      <div class="h">出典・構成</div>
+      <div class="card"><div class="mut">
+        地図：国土地理院 シームレス写真／淡色地図（Webメルカトル実測投影）。<br>
+        データ：気象庁 アメダス・降水ナウキャスト・台風情報・週間天気予報・速報天気図。<br>
+        分布は逆距離加重（IDW）補間。単一HTML / フレームワーク不使用 / Three.js r128。<br>
         v<span id="vLbl2"></span>
-        </div>
-      </div></details>
+      </div></div>
     </div>
 
   </div>
 </div>
 
-<div id="toast"></div>
+<nav id="nav">
+  <button class="nv on" data-p="map"><span class="ic">◎</span>地図</button>
+  <button class="nv" data-p="ana"><span class="ic">▥</span>解析</button>
+  <button class="nv" data-p="lst"><span class="ic">☰</span>一覧</button>
+  <button class="nv" data-p="spc"><span class="ic">◇</span>仕様</button>
+</nav>
 
-<!-- ===== BOOT ===== -->
+<div id="toast"></div>
 <div id="boot">
-  <div class="lg">JP WEATHER 3D</div>
+  <div class="lg">気象<span>3D</span></div>
   <div id="bar"><div id="barIn"></div></div>
   <div id="bootMsg">初期化中…</div>
 </div>
@@ -292,44 +321,38 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;heigh
 <script>
 'use strict';
 /* =====================================================================
-   JP WEATHER 3D  —  single file / no framework / iPhone first
+   気象3D  v2.1  —  single file / no framework / iPhone first
    ===================================================================== */
 
 /* ===== 1. CONFIG ===== */
-var APP_VERSION = '1.0.0';
+var APP_VERSION = '2.1.1';
 
 var CFG = {
-  WORLD: 128,                                  // proj(0..1) -> world unit
-  CENTER: { lon: 138.2, lat: 37.2 },
-  BBOX:   { w: 121, e: 155, s: 23, n: 47 },
-  MAP_Z_LOW: 5, MAP_Z_HI: 6,
-  RAIN_Z: 5,
-  TIMEOUT: 12000,
-  RETRY: 2,
-  TILE_CACHE_MAX: 200,
-  LS_MAX_BYTES: 1200000,
-  TABLE_TTL: 7 * 24 * 3600 * 1000,
-  AUTO_REFRESH_MS: 10 * 60 * 1000,
-  RAIN_GRID: 32                                // pixels per tile side for 3D
+  WORLD:128,
+  CENTER:{lon:137.0, lat:36.0},
+  BBOX:{w:122, e:149, s:23, n:46.5},
+  MAP_Z_LOW:5, MAP_Z_HI:7, RAIN_Z:5,
+  SEG:168,
+  CELL:0.20, R_SEARCH:0.20, R_COV0:0.075, R_COV1:0.175,
+  TIMEOUT:12000, RETRY:2,
+  TILE_CACHE_MAX:200, LS_MAX_BYTES:1200000,
+  TABLE_TTL:7*24*3600*1000, AUTO_MS:10*60*1000
 };
-
-var LS = {
-  TABLE: 'jpwx_amedastable_v1',
-  SET:   'jpwx_setting_v1'
-};
-
+var LS = { TABLE:'jpwx_amedastable_v2', SET:'jpwx_setting_v21' };
 var EP = {
-  AME_TABLE: 'https://www.jma.go.jp/bosai/amedas/const/amedastable.json',
-  AME_TIME:  'https://www.jma.go.jp/bosai/amedas/data/latest_time.txt',
-  AME_MAP:   'https://www.jma.go.jp/bosai/amedas/data/map/',
-  GSI:       'https://cyberjapandata.gsi.go.jp/xyz/pale/',
-  NOWC_T1:   'https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json',
-  NOWC_T2:   'https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N2.json',
-  NOWC:      'https://www.jma.go.jp/bosai/jmatile/data/nowc/',
-  TY_TARGET: 'https://www.jma.go.jp/bosai/typhoon/data/targetTc.json',
-  TY_DATA:   'https://www.jma.go.jp/bosai/typhoon/data/',
-  WMAP_LIST: 'https://www.jma.go.jp/bosai/weather_map/data/list.json',
-  WMAP_PNG:  'https://www.jma.go.jp/bosai/weather_map/data/png/'
+  AME_TABLE:'https://www.jma.go.jp/bosai/amedas/const/amedastable.json',
+  AME_TIME: 'https://www.jma.go.jp/bosai/amedas/data/latest_time.txt',
+  AME_MAP:  'https://www.jma.go.jp/bosai/amedas/data/map/',
+  SAT:      'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/',
+  PALE:     'https://cyberjapandata.gsi.go.jp/xyz/pale/',
+  NOWC_T1:  'https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json',
+  NOWC_T2:  'https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N2.json',
+  NOWC:     'https://www.jma.go.jp/bosai/jmatile/data/nowc/',
+  TY_TARGET:'https://www.jma.go.jp/bosai/typhoon/data/targetTc.json',
+  TY_DATA:  'https://www.jma.go.jp/bosai/typhoon/data/',
+  FCST:     'https://www.jma.go.jp/bosai/forecast/data/forecast/',
+  WMAP_LIST:'https://www.jma.go.jp/bosai/weather_map/data/list.json',
+  WMAP_PNG: 'https://www.jma.go.jp/bosai/weather_map/data/png/'
 };
 
 /* ===== 2. UTIL ===== */
@@ -338,1284 +361,1006 @@ function qsa(s){ return Array.prototype.slice.call(document.querySelectorAll(s))
 function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
 function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
 function pad2(n){ return (n<10?'0':'')+n; }
-
-function toast(msg, ms){
-  var t = $('toast'); t.textContent = msg; t.classList.add('on');
-  clearTimeout(toast._t);
-  toast._t = setTimeout(function(){ t.classList.remove('on'); }, ms || 3200);
+function toast(m,ms){ var t=$('toast'); t.textContent=m; t.classList.add('on');
+  clearTimeout(toast._t); toast._t=setTimeout(function(){ t.classList.remove('on'); }, ms||3200); }
+function boot(p,msg){ if(p!==null&&p!==undefined)$('barIn').style.width=clamp(p,0,100)+'%'; if(msg)$('bootMsg').textContent=msg; }
+function bootDone(){ var b=$('boot'); b.style.opacity='0'; setTimeout(function(){ b.style.display='none'; },420); }
+function fetchTO(url){
+  var ac=new AbortController(), t=setTimeout(function(){ ac.abort(); },CFG.TIMEOUT);
+  return fetch(url,{signal:ac.signal,cache:'no-store',mode:'cors'}).then(function(r){
+    clearTimeout(t); if(!r.ok) throw new Error('HTTP '+r.status); return r;
+  }).catch(function(e){ clearTimeout(t); throw e; });
 }
-function boot(p, msg){
-  if (p !== null && p !== undefined) $('barIn').style.width = clamp(p,0,100) + '%';
-  if (msg) $('bootMsg').textContent = msg;
-}
-function bootDone(){
-  var b = $('boot'); b.style.opacity = '0';
-  setTimeout(function(){ b.style.display = 'none'; }, 420);
-}
-
-function fetchTO(url, opt){
-  opt = opt || {};
-  var ac = new AbortController();
-  var t = setTimeout(function(){ ac.abort(); }, CFG.TIMEOUT);
-  return fetch(url, { signal: ac.signal, cache: 'no-store', mode: 'cors' })
-    .then(function(r){
-      clearTimeout(t);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r;
-    })
-    .catch(function(e){ clearTimeout(t); throw e; });
-}
-function getJSON(url){
-  var tries = CFG.RETRY, i = 0;
-  function go(){
-    return fetchTO(url).then(function(r){ return r.json(); })
-      .catch(function(e){
-        i++;
-        if (i >= tries) throw e;
-        return sleep(600).then(go);
-      });
-  }
+function retryer(url,kind){
+  var i=0;
+  function go(){ return fetchTO(url).then(function(r){ return kind==='text'?r.text():r.json(); })
+    .catch(function(e){ i++; if(i>=CFG.RETRY) throw e; return sleep(600).then(go); }); }
   return go();
 }
-function getTEXT(url){
-  var tries = CFG.RETRY, i = 0;
-  function go(){
-    return fetchTO(url).then(function(r){ return r.text(); })
-      .catch(function(e){
-        i++;
-        if (i >= tries) throw e;
-        return sleep(600).then(go);
-      });
-  }
-  return go();
-}
+function getJSON(u){ return retryer(u,'json'); }
+function getTEXT(u){ return retryer(u,'text'); }
+function lsSet(k,o){ try{ var s=JSON.stringify({t:Date.now(),d:o});
+  if(s.length>CFG.LS_MAX_BYTES) return false; localStorage.setItem(k,s); return true; }catch(e){ return false; } }
+function lsGet(k,ttl){ try{ var s=localStorage.getItem(k); if(!s) return null;
+  var o=JSON.parse(s); if(ttl&&Date.now()-o.t>ttl) return null; return o.d; }catch(e){ return null; } }
 
-/* localStorage: 容量ガード付き */
-function lsSet(key, obj){
-  try{
-    var s = JSON.stringify({ t: Date.now(), d: obj });
-    if (s.length > CFG.LS_MAX_BYTES) return false;
-    localStorage.setItem(key, s);
-    return true;
-  }catch(e){ return false; }
-}
-function lsGet(key, ttl){
-  try{
-    var s = localStorage.getItem(key);
-    if (!s) return null;
-    var o = JSON.parse(s);
-    if (ttl && Date.now() - o.t > ttl) return null;
-    return o.d;
-  }catch(e){ return null; }
-}
+/* ===== 3. PROJECTION ===== */
+function projX(lon){ return (lon+180)/360; }
+function projY(lat){ var r=clamp(lat,-85,85)*Math.PI/180; return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2; }
+var CX=projX(CFG.CENTER.lon), CY=projY(CFG.CENTER.lat);
+function wX(lon){ return (projX(lon)-CX)*CFG.WORLD; }
+function wZ(lat){ return (projY(lat)-CY)*CFG.WORLD; }
+function wXpx(px){ return (px-CX)*CFG.WORLD; }
+function wZpy(py){ return (py-CY)*CFG.WORLD; }
+function tileRange(z){ var n=Math.pow(2,z);
+  return { z:z, n:n, x0:Math.floor(projX(CFG.BBOX.w)*n), x1:Math.floor(projX(CFG.BBOX.e)*n),
+           y0:Math.floor(projY(CFG.BBOX.n)*n), y1:Math.floor(projY(CFG.BBOX.s)*n) }; }
 
-/* ===== 3. PROJECTION (Web Mercator / 正確な地理座標) ===== */
-function projX(lon){ return (lon + 180) / 360; }
-function projY(lat){
-  var r = clamp(lat, -85, 85) * Math.PI / 180;
-  return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2;
-}
-function invProjX(px){ return px * 360 - 180; }
-function invProjY(py){
-  var n = Math.PI * (1 - 2 * py);
-  return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
-}
-var CX = projX(CFG.CENTER.lon), CY = projY(CFG.CENTER.lat);
-function wX(lon){ return (projX(lon) - CX) * CFG.WORLD; }
-function wZ(lat){ return (projY(lat) - CY) * CFG.WORLD; }
-function wXpx(px){ return (px - CX) * CFG.WORLD; }
-function wZpy(py){ return (py - CY) * CFG.WORLD; }
-
-function tileRange(z){
-  var n = Math.pow(2, z);
-  return {
-    z: z,
-    x0: Math.floor(projX(CFG.BBOX.w) * n), x1: Math.floor(projX(CFG.BBOX.e) * n),
-    y0: Math.floor(projY(CFG.BBOX.n) * n), y1: Math.floor(projY(CFG.BBOX.s) * n),
-    n: n
-  };
-}
-
-/* ===== 4. COLOR RAMP ===== */
-function hex2rgb(h){
-  return [parseInt(h.substr(1,2),16), parseInt(h.substr(3,2),16), parseInt(h.substr(5,2),16)];
-}
-function ramp(stops, v){
-  if (v <= stops[0][0]) return hex2rgb(stops[0][1]);
-  var last = stops[stops.length-1];
-  if (v >= last[0]) return hex2rgb(last[1]);
-  for (var i=0;i<stops.length-1;i++){
-    var a = stops[i], b = stops[i+1];
-    if (v >= a[0] && v <= b[0]){
-      var t = (v - a[0]) / (b[0] - a[0]);
-      var ca = hex2rgb(a[1]), cb = hex2rgb(b[1]);
-      return [ca[0]+(cb[0]-ca[0])*t, ca[1]+(cb[1]-ca[1])*t, ca[2]+(cb[2]-ca[2])*t];
+/* ===== 4. METRICS ===== */
+var METRICS = {
+  temp:{ label:'気温', unit:'℃', min:-5, max:42.5, bands:19, relief:1.0,
+    stops:[[0.00,'#1b2ea8'],[0.11,'#1e6fe0'],[0.21,'#22b5ff'],[0.32,'#6fe6c6'],[0.42,'#b6f05a'],
+           [0.53,'#ffe000'],[0.63,'#ffab00'],[0.74,'#ff5a1f'],[0.84,'#e8003c'],[0.95,'#a3007a'],[1.00,'#5c0050']],
+    legend:[[40,'40℃〜'],[35,'35〜40'],[30,'30〜35'],[25,'25〜30'],[20,'20〜25'],
+            [15,'15〜20'],[10,'10〜15'],[5,'5〜10'],[0,'0〜5'],[-4,'〜0']] },
+  wbgt:{ label:'暑さ指数', unit:'', min:15, max:35, bands:0, relief:1.1,
+    stops:[[0.00,'#2b74ff'],[0.299,'#2b74ff'],[0.30,'#00c2c2'],[0.499,'#00c2c2'],
+           [0.50,'#ffd400'],[0.649,'#ffd400'],[0.65,'#ff8a00'],[0.799,'#ff8a00'],
+           [0.80,'#ff2b2b'],[1.00,'#8a0030']],
+    levels:[['〜21','ほぼ安全','#2b74ff'],['21〜25','注意','#00c2c2'],['25〜28','警戒','#ffd400'],
+            ['28〜31','厳重警戒','#ff8a00'],['31〜','危険','#ff2b2b']] },
+  humidity:{ label:'湿度', unit:'%', min:20, max:100, bands:16, relief:0.6,
+    stops:[[0.00,'#ff7a00'],[0.25,'#ffe000'],[0.45,'#9dff2b'],[0.65,'#00e58a'],[0.85,'#00c2ff'],[1.00,'#2b5cff']],
+    legend:[[95,'90%〜'],[85,'80〜90'],[75,'70〜80'],[65,'60〜70'],[55,'50〜60'],[45,'40〜50'],[30,'〜40']] },
+  wind:{ label:'風速', unit:'m/s', min:0, max:20, bands:16, relief:0.9,
+    stops:[[0.00,'#0d3550'],[0.15,'#00b0d8'],[0.35,'#00e58a'],[0.55,'#ffe000'],[0.75,'#ff8a00'],[1.00,'#ff2b2b']],
+    legend:[[18,'15m/s〜'],[13,'10〜15'],[8,'7〜10'],[5,'4〜7'],[2.5,'2〜4'],[1,'〜2']] }
+};
+function hex2rgb(h){ return [parseInt(h.substr(1,2),16),parseInt(h.substr(3,2),16),parseInt(h.substr(5,2),16)]; }
+function rampRGB(stops,t){
+  if(t<=stops[0][0]) return hex2rgb(stops[0][1]);
+  var last=stops[stops.length-1];
+  if(t>=last[0]) return hex2rgb(last[1]);
+  for(var i=0;i<stops.length-1;i++){
+    var a=stops[i],b=stops[i+1];
+    if(t>=a[0]&&t<=b[0]){
+      var k=(b[0]-a[0])===0?0:(t-a[0])/(b[0]-a[0]);
+      var ca=hex2rgb(a[1]),cb=hex2rgb(b[1]);
+      return [ca[0]+(cb[0]-ca[0])*k, ca[1]+(cb[1]-ca[1])*k, ca[2]+(cb[2]-ca[2])*k];
     }
   }
   return hex2rgb(last[1]);
 }
-var METRICS = {
-  temp: {
-    label: '気温', unit: '℃', min: -10, max: 40, hMax: 7.5, hMin: -10,
-    stops: [[-15,'#3b0aa8'],[-5,'#0038ff'],[0,'#0090ff'],[5,'#00d8ff'],[10,'#00e58a'],
-            [15,'#9dff2b'],[20,'#ffe000'],[25,'#ff9a00'],[30,'#ff3b00'],[35,'#ff0066'],[40,'#ff00d0']]
-  },
-  precipitation1h: {
-    label: '降水量/h', unit: 'mm', min: 0, max: 50, hMax: 8, hMin: 0, hideZero: true,
-    stops: [[0,'#123a55'],[1,'#00b0ff'],[5,'#0060ff'],[10,'#00e58a'],[20,'#ffe000'],[30,'#ff8a00'],[50,'#ff2b2b'],[80,'#ff00c8']]
-  },
-  wind: {
-    label: '風速', unit: 'm/s', min: 0, max: 25, hMax: 7, hMin: 0,
-    stops: [[0,'#134a5a'],[3,'#00d8ff'],[6,'#00e58a'],[10,'#ffe000'],[15,'#ff8a00'],[20,'#ff3b30'],[30,'#ff00c8']]
-  },
-  humidity: {
-    label: '湿度', unit: '%', min: 0, max: 100, hMax: 6, hMin: 0,
-    stops: [[0,'#ff8a00'],[30,'#ffe000'],[50,'#9dff2b'],[70,'#00e58a'],[85,'#00d8ff'],[100,'#3b6bff']]
-  }
-};
-
-/* 降水ナウキャスト 配色LUT（気象庁凡例） */
-var RAIN_LUT = [
-  { c:[242,242,255], mm:0.5,  t:'0.1〜1' },
-  { c:[160,210,255], mm:3,    t:'1〜5' },
-  { c:[33,140,255],  mm:7.5,  t:'5〜10' },
-  { c:[0,65,255],    mm:15,   t:'10〜20' },
-  { c:[250,245,0],   mm:25,   t:'20〜30' },
-  { c:[255,153,0],   mm:40,   t:'30〜50' },
-  { c:[255,40,0],    mm:65,   t:'50〜80' },
-  { c:[180,0,104],   mm:100,  t:'80〜' }
-];
-function rainLevel(r,g,b){
-  var bi=-1, bd=1e9;
-  for (var i=0;i<RAIN_LUT.length;i++){
-    var c = RAIN_LUT[i].c;
-    var d = (c[0]-r)*(c[0]-r) + (c[1]-g)*(c[1]-g) + (c[2]-b)*(c[2]-b);
-    if (d < bd){ bd = d; bi = i; }
-  }
-  return bd < 5200 ? bi : -1;
+function css(t,stops){ var c=rampRGB(stops,t); return 'rgb('+Math.round(c[0])+','+Math.round(c[1])+','+Math.round(c[2])+')'; }
+function metricColorCSS(key,v){
+  var M=METRICS[key], t=clamp((v-M.min)/(M.max-M.min),0,1);
+  if(M.bands>0) t=(Math.floor(t*M.bands)+0.5)/M.bands;
+  return css(t,M.stops);
 }
+function makeRampTexture(M){
+  var N=256, d=new Uint8Array(N*3);
+  for(var i=0;i<N;i++){ var c=rampRGB(M.stops,i/(N-1));
+    d[i*3]=Math.round(c[0]); d[i*3+1]=Math.round(c[1]); d[i*3+2]=Math.round(c[2]); }
+  var tx=new THREE.DataTexture(d,N,1,THREE.RGBFormat);
+  tx.minFilter=tx.magFilter=THREE.LinearFilter;
+  tx.wrapS=tx.wrapT=THREE.ClampToEdgeWrapping; tx.needsUpdate=true;
+  return tx;
+}
+var RAIN_LUT=[{c:[242,242,255],t:'0.1〜1'},{c:[160,210,255],t:'1〜5'},{c:[33,140,255],t:'5〜10'},
+  {c:[0,65,255],t:'10〜20'},{c:[250,245,0],t:'20〜30'},{c:[255,153,0],t:'30〜50'},
+  {c:[255,40,0],t:'50〜80'},{c:[180,0,104],t:'80〜'}];
 
 /* ===== 5. STATE ===== */
 var ST = {
-  metric: 'temp',
-  pillar: true,
-  hScale: 1,
-  rainOn: true,
-  rain3D: false,
-  tyOn: true,
-  hiRes: true,
-  neon: true,
-  gridOn: true,
-  playing: false,
-  userMoved: false,
-  rainTimes: [],
-  rainIdx: 0,
-  table: null,
-  obs: null,
-  obsTime: '',
-  stations: [],
-  lastFetch: 0,
-  typhoons: []
+  metric:'temp', surf:true, relief:0.5, labels:true, opacity:0.82,
+  rainOn:false, tyOn:true, hiRes:true, base:'sat', gridOn:true,
+  playing:false, rainTimes:[], rainIdx:0,
+  table:null, obs:null, obsTime:'', obsDate:null, stations:[], lastFetch:0,
+  typhoons:[], userMoved:false, tyFocus:null, tab:'map'
 };
 
-/* ===== 6. THREE SETUP ===== */
-var scene, camera, renderer, raycaster, clock;
-var gMap, gAme, gRain, gTy, gGrid;
-var tileCache = new Map();
+/* ===== 6. THREE ===== */
+var scene,camera,renderer,raycaster,clock;
+var gMap,gGrid,gRain,gTy;
+var tileCache=new Map(), permCache=new Map();
 
 function initThree(){
-  scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x04070f);
-  scene.fog = new THREE.Fog(0x04070f, 26, 72);
-
-  camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 500);
-
-  renderer = new THREE.WebGLRenderer({
-    antialias: (window.devicePixelRatio || 1) < 2,
-    powerPreference: 'high-performance'
-  });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(innerWidth, innerHeight);
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x05070c);
+  scene.fog=new THREE.Fog(0x05070c,26,72);
+  camera=new THREE.PerspectiveCamera(46, innerWidth/innerHeight, 0.05, 400);
+  renderer=new THREE.WebGLRenderer({antialias:(window.devicePixelRatio||1)<2, powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.setSize(innerWidth,innerHeight);
   $('stage').appendChild(renderer.domElement);
-
-  raycaster = new THREE.Raycaster();
-  clock = new THREE.Clock();
-
-  scene.add(new THREE.AmbientLight(0xffffff, 1.0));
-
-  gMap = new THREE.Group();  scene.add(gMap);
-  gGrid = new THREE.Group();  scene.add(gGrid);
-  gAme = new THREE.Group();  scene.add(gAme);
-  gRain = new THREE.Group(); scene.add(gRain);
-  gTy = new THREE.Group();   scene.add(gTy);
-
-  // 海面ベース（タイル欠損時の下地）
-  var base = new THREE.Mesh(
-    new THREE.PlaneGeometry(200, 200),
-    new THREE.MeshBasicMaterial({ color: 0x050b16 })
-  );
-  base.rotation.x = -Math.PI/2; base.position.y = -0.06;
-  scene.add(base);
-
+  raycaster=new THREE.Raycaster(); clock=new THREE.Clock();
+  scene.add(new THREE.AmbientLight(0xffffff,1));
+  gMap=new THREE.Group(); gGrid=new THREE.Group(); gRain=new THREE.Group(); gTy=new THREE.Group();
+  scene.add(gMap); scene.add(gGrid); scene.add(gRain); scene.add(gTy);
+  var base=new THREE.Mesh(new THREE.PlaneGeometry(260,260), new THREE.MeshBasicMaterial({color:0x04060b}));
+  base.rotation.x=-Math.PI/2; base.position.y=-0.1; scene.add(base);
   buildGraticule();
-  window.addEventListener('resize', onResize);
+  window.addEventListener('resize',onResize);
 }
 function onResize(){
-  camera.aspect = innerWidth/innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-  if (!ST.userMoved) camHome(); else camUpdate();
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  if(!ST.userMoved) camHome(); else camUpdate();
 }
-
-/* ===== 6-1. 緯経線（実測グリッド） ===== */
 function buildGraticule(){
-  var mat = new THREE.LineBasicMaterial({ color: 0x2ea8ff, transparent: true, opacity: 0.16 });
-  var lon, lat, pts, g;
-  for (lon = 120; lon <= 156; lon += 5){
-    pts = [];
-    for (lat = CFG.BBOX.s; lat <= CFG.BBOX.n; lat += 1) pts.push(new THREE.Vector3(wX(lon), 0.01, wZ(lat)));
-    g = new THREE.BufferGeometry().setFromPoints(pts);
-    gGrid.add(new THREE.Line(g, mat));
-  }
-  for (lat = 20; lat <= 50; lat += 5){
-    pts = [];
-    for (lon = CFG.BBOX.w; lon <= CFG.BBOX.e; lon += 1) pts.push(new THREE.Vector3(wX(lon), 0.01, wZ(lat)));
-    g = new THREE.BufferGeometry().setFromPoints(pts);
-    gGrid.add(new THREE.Line(g, mat));
-  }
+  var mat=new THREE.LineBasicMaterial({color:0xff4d8d,transparent:true,opacity:0.22});
+  var lon,lat,pts;
+  for(lon=120;lon<=150;lon+=5){ pts=[];
+    for(lat=CFG.BBOX.s;lat<=CFG.BBOX.n;lat+=1) pts.push(new THREE.Vector3(wX(lon),0.02,wZ(lat)));
+    gGrid.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),mat)); }
+  for(lat=25;lat<=45;lat+=5){ pts=[];
+    for(lon=CFG.BBOX.w;lon<=CFG.BBOX.e;lon+=1) pts.push(new THREE.Vector3(wX(lon),0.02,wZ(lat)));
+    gGrid.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),mat)); }
 }
 
-/* ===== 7. CAMERA CONTROL (自作タッチ操作) ===== */
-var CAM = { theta: 0, phi: 0.62, dist: 17, target: new THREE.Vector3(0,0,0) };
-var CAM_HOME = { theta: -0.62, phi: 0.58, dist: 22, tx: 0, tz: 0 };
-
-function camUpdate(){
-  CAM.phi = clamp(CAM.phi, 0.10, 1.42);
-  CAM.dist = clamp(CAM.dist, 2.2, 80);
-  CAM.target.x = clamp(CAM.target.x, -22, 22);
-  CAM.target.z = clamp(CAM.target.z, -22, 22);
-  var s = Math.sin(CAM.phi), c = Math.cos(CAM.phi);
-  camera.position.set(
-    CAM.target.x + CAM.dist * s * Math.sin(CAM.theta),
-    CAM.target.y + CAM.dist * c,
-    CAM.target.z + CAM.dist * s * Math.cos(CAM.theta)
-  );
-  camera.lookAt(CAM.target);
-  if (scene.fog){ scene.fog.near = CAM.dist * 0.55; scene.fog.far = CAM.dist * 2.6; }
-}
-/* 日本列島（北海道〜沖縄）が縦横どちらでも必ず収まる距離を実測算出 */
-var LAND = [
-  [122.9,24.4],[128.0,26.2],[131.0,31.0],[130.2,33.6],[135.0,34.0],
-  [139.7,35.7],[141.0,38.3],[141.5,41.5],[144.5,43.3],[145.8,44.4],
-  [140.0,45.6],[153.0,24.3],[139.8,24.3]
-];
+/* ===== 7. CAMERA ===== */
+var CAM={theta:0,phi:0.44,dist:18,target:new THREE.Vector3(0,0,0)};
+var CAM_HOME={theta:0,phi:0.44,dist:18,tx:0,tz:0};
+var LAND=[[122.9,24.3],[127.7,26.2],[129.3,28.3],[130.2,31.0],[130.9,31.4],[131.9,33.0],
+  [132.0,34.7],[134.6,34.0],[135.8,33.4],[136.9,35.1],[139.7,35.6],[140.9,35.7],
+  [141.0,38.3],[141.6,41.5],[144.4,42.9],[145.8,44.4],[141.7,45.5],[139.8,42.0]];
 function fitHome(){
-  var th = CAM_HOME.theta, s = Math.sin(th), c = Math.cos(th);
-  var minU=1e9,maxU=-1e9,minV=1e9,maxV=-1e9,i,x,z,u,v;
-  for (i=0;i<LAND.length;i++){
-    x = wX(LAND[i][0]); z = wZ(LAND[i][1]);
-    u =  x * c - z * s;   // 画面横方向
-    v =  x * s + z * c;   // 画面奥行方向
-    if(u<minU)minU=u; if(u>maxU)maxU=u; if(v<minV)minV=v; if(v>maxV)maxV=v;
-  }
-  var spanU = (maxU-minU) * 1.14, spanV = (maxV-minV) * 1.14;
-  var aspect = innerWidth / innerHeight;
-  var tan = Math.tan(camera.fov * Math.PI / 360);
-  var dV = spanV / (2 * tan);
-  var dU = spanU / (2 * tan * aspect);
-  CAM_HOME.dist = clamp(Math.max(dU, dV), 6, 78);
-  CAM_HOME.tx = ((minU+maxU)/2) * c + ((minV+maxV)/2) * s;
-  CAM_HOME.tz = -((minU+maxU)/2) * s + ((minV+maxV)/2) * c;
+  var minX=1e9,maxX=-1e9,minZ=1e9,maxZ=-1e9,i,x,z;
+  for(i=0;i<LAND.length;i++){ x=wX(LAND[i][0]); z=wZ(LAND[i][1]);
+    if(x<minX)minX=x; if(x>maxX)maxX=x; if(z<minZ)minZ=z; if(z>maxZ)maxZ=z; }
+  var spanX=(maxX-minX)*1.06, spanZ=(maxZ-minZ)*1.06;
+  var topPad=150, botPad=76;              // サブタブ下〜ナビ上が実際の可視帯
+  var visH=Math.max(180, innerHeight-topPad-botPad);
+  var tan=Math.tan(camera.fov*Math.PI/360);
+  var dZ=spanZ/(2*tan*(visH/innerHeight));
+  var dX=spanX/(2*tan*(innerWidth/innerHeight));
+  CAM_HOME.dist=clamp(Math.max(dX,dZ),4,70);
+  CAM_HOME.tx=(minX+maxX)/2;
+  var pxOff=(innerHeight/2)-(topPad+visH/2);
+  var wpp=(2*CAM_HOME.dist*tan)/innerHeight;
+  CAM_HOME.tz=(minZ+maxZ)/2 + pxOff*wpp/Math.max(0.35,Math.cos(CAM_HOME.phi));
 }
-function camHome(){
-  fitHome();
-  CAM.theta = CAM_HOME.theta; CAM.phi = CAM_HOME.phi; CAM.dist = CAM_HOME.dist;
-  CAM.target.set(CAM_HOME.tx, 0, CAM_HOME.tz);
-  camUpdate();
+function camUpdate(){
+  CAM.phi=clamp(CAM.phi,0.02,1.30);
+  CAM.dist=clamp(CAM.dist,1.2,70);
+  CAM.target.x=clamp(CAM.target.x,-20,20);
+  CAM.target.z=clamp(CAM.target.z,-20,20);
+  var s=Math.sin(CAM.phi),c=Math.cos(CAM.phi);
+  camera.position.set(CAM.target.x+CAM.dist*s*Math.sin(CAM.theta), CAM.dist*c,
+                      CAM.target.z+CAM.dist*s*Math.cos(CAM.theta));
+  camera.lookAt(CAM.target);
+  if(scene.fog){ scene.fog.near=CAM.dist*0.6; scene.fog.far=CAM.dist*3.0; }
 }
-var flyT = null;
-function flyTo(lon, lat, dist){
-  var sx = CAM.target.x, sz = CAM.target.z, sd = CAM.dist;
-  var ex = wX(lon), ez = wZ(lat), ed = dist || 7;
-  var t0 = performance.now(), dur = 800;
-  if (flyT) cancelAnimationFrame(flyT);
+function camHome(){ fitHome(); CAM.theta=CAM_HOME.theta; CAM.phi=CAM_HOME.phi;
+  CAM.dist=CAM_HOME.dist; CAM.target.set(CAM_HOME.tx,0,CAM_HOME.tz); camUpdate(); }
+var flyT=null;
+function flyTo(lon,lat,dist){
+  var sx=CAM.target.x,sz=CAM.target.z,sd=CAM.dist;
+  var ex=wX(lon),ez=wZ(lat),ed=dist||6,t0=performance.now(),dur=800;
+  ST.userMoved=true;
+  if(flyT) cancelAnimationFrame(flyT);
   (function step(){
-    var k = clamp((performance.now()-t0)/dur, 0, 1);
-    var e = k<0.5 ? 2*k*k : -1+(4-2*k)*k;
-    CAM.target.x = sx+(ex-sx)*e; CAM.target.z = sz+(ez-sz)*e;
-    CAM.dist = sd+(ed-sd)*e;
-    camUpdate();
-    if (k < 1) flyT = requestAnimationFrame(step);
+    var k=clamp((performance.now()-t0)/dur,0,1), e=k<0.5?2*k*k:-1+(4-2*k)*k;
+    CAM.target.x=sx+(ex-sx)*e; CAM.target.z=sz+(ez-sz)*e; CAM.dist=sd+(ed-sd)*e;
+    camUpdate(); if(k<1) flyT=requestAnimationFrame(step);
   })();
 }
-
 function initControls(){
-  var el = renderer.domElement;
-  var mode = 0, lx = 0, ly = 0, ld = 0, moved = 0, downT = 0;
-
-  function dist2(t){
-    var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
-    return Math.sqrt(dx*dx + dy*dy);
+  var el=renderer.domElement, mode=0,lx=0,ly=0,ld=0,moved=0,downT=0;
+  function d2(t){ var dx=t[0].clientX-t[1].clientX,dy=t[0].clientY-t[1].clientY; return Math.sqrt(dx*dx+dy*dy); }
+  function mid(t){ return {x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2}; }
+  function pan(dx,dy){
+    var k=CAM.dist*0.0020, s=Math.sin(CAM.theta),c=Math.cos(CAM.theta);
+    CAM.target.x-=(dx*c+dy*s)*k; CAM.target.z+=(dx*s-dy*c)*k;
   }
-  function mid(t){
-    return { x:(t[0].clientX+t[1].clientX)/2, y:(t[0].clientY+t[1].clientY)/2 };
-  }
-  function pan(dx, dy){
-    var k = CAM.dist * 0.0020;
-    var sinT = Math.sin(CAM.theta), cosT = Math.cos(CAM.theta);
-    // right = (cosT,0,-sinT) / forward = (-sinT,0,-cosT)
-    CAM.target.x -= (dx * cosT + dy * sinT) * k;
-    CAM.target.z += (dx * sinT - dy * cosT) * k;
-  }
-
-  el.addEventListener('touchstart', function(e){
-    downT = performance.now(); moved = 0;
-    if (e.touches.length === 1){ mode = 1; lx = e.touches[0].clientX; ly = e.touches[0].clientY; }
-    else if (e.touches.length >= 2){ mode = 2; ld = dist2(e.touches); var m = mid(e.touches); lx = m.x; ly = m.y; }
-  }, { passive: true });
-
-  el.addEventListener('touchmove', function(e){
+  el.addEventListener('touchstart',function(e){
+    downT=performance.now(); moved=0;
+    if(e.touches.length===1){ mode=1; lx=e.touches[0].clientX; ly=e.touches[0].clientY; }
+    else if(e.touches.length>=2){ mode=2; ld=d2(e.touches); var m=mid(e.touches); lx=m.x; ly=m.y; }
+  },{passive:true});
+  el.addEventListener('touchmove',function(e){
     e.preventDefault();
-    if (mode === 1 && e.touches.length === 1){
-      var dx = e.touches[0].clientX - lx, dy = e.touches[0].clientY - ly;
-      moved += Math.abs(dx) + Math.abs(dy);
-      ST.userMoved = true;
-      CAM.theta -= dx * 0.006;
-      CAM.phi   -= dy * 0.006;
-      lx = e.touches[0].clientX; ly = e.touches[0].clientY;
-      camUpdate();
-    } else if (mode === 2 && e.touches.length >= 2){
-      var d = dist2(e.touches), m = mid(e.touches);
-      ST.userMoved = true;
-      CAM.dist *= ld / (d || 1);
-      pan(m.x - lx, m.y - ly);
-      ld = d; lx = m.x; ly = m.y; moved += 10;
-      camUpdate();
+    if(mode===1&&e.touches.length===1){
+      var dx=e.touches[0].clientX-lx, dy=e.touches[0].clientY-ly;
+      moved+=Math.abs(dx)+Math.abs(dy); ST.userMoved=true; pan(dx,dy);
+      lx=e.touches[0].clientX; ly=e.touches[0].clientY; camUpdate();
+    } else if(mode===2&&e.touches.length>=2){
+      var d=d2(e.touches), m=mid(e.touches); ST.userMoved=true;
+      CAM.dist*=ld/(d||1);
+      CAM.theta-=(m.x-lx)*0.006; CAM.phi-=(m.y-ly)*0.006;
+      ld=d; lx=m.x; ly=m.y; moved+=10; camUpdate();
     }
-  }, { passive: false });
-
-  el.addEventListener('touchend', function(e){
-    if (mode === 1 && moved < 12 && performance.now() - downT < 500 && e.changedTouches.length){
-      pick(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
-    }
-    mode = 0;
-  }, { passive: true });
-
-  /* PC fallback */
-  var md = false, mx = 0, my = 0, mmoved = 0;
-  el.addEventListener('mousedown', function(e){ md = true; mx = e.clientX; my = e.clientY; mmoved = 0; });
-  window.addEventListener('mousemove', function(e){
-    if (!md) return;
-    var dx = e.clientX - mx, dy = e.clientY - my;
-    mmoved += Math.abs(dx)+Math.abs(dy);
-    if (e.shiftKey) pan(dx, dy);
-    else { CAM.theta -= dx*0.006; CAM.phi -= dy*0.006; }
-    mx = e.clientX; my = e.clientY; camUpdate();
+  },{passive:false});
+  el.addEventListener('touchend',function(e){
+    if(mode===1&&moved<12&&performance.now()-downT<500&&e.changedTouches.length)
+      pick(e.changedTouches[0].clientX,e.changedTouches[0].clientY);
+    mode=0;
+  },{passive:true});
+  var md=false,mx=0,my=0,mm=0;
+  el.addEventListener('mousedown',function(e){ md=true; mx=e.clientX; my=e.clientY; mm=0; });
+  window.addEventListener('mousemove',function(e){
+    if(!md) return; var dx=e.clientX-mx,dy=e.clientY-my; mm+=Math.abs(dx)+Math.abs(dy); ST.userMoved=true;
+    if(e.shiftKey){ CAM.theta-=dx*0.006; CAM.phi-=dy*0.006; } else pan(dx,dy);
+    mx=e.clientX; my=e.clientY; camUpdate();
   });
-  window.addEventListener('mouseup', function(e){
-    if (md && mmoved < 6) pick(e.clientX, e.clientY);
-    md = false;
-  });
-  el.addEventListener('wheel', function(e){
-    e.preventDefault();
-    CAM.dist *= (1 + (e.deltaY > 0 ? 0.12 : -0.12));
-    camUpdate();
-  }, { passive: false });
+  window.addEventListener('mouseup',function(e){ if(md&&mm<6) pick(e.clientX,e.clientY); md=false; });
+  el.addEventListener('wheel',function(e){ e.preventDefault(); ST.userMoved=true;
+    CAM.dist*=(1+(e.deltaY>0?0.12:-0.12)); camUpdate(); },{passive:false});
 }
 
-/* ===== 8. BASE MAP TILES (国土地理院) ===== */
-var TILE_VS = [
-  'varying vec2 vUv;',
-  'void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }'
-].join('\n');
-var TILE_FS = [
-  'uniform sampler2D map; uniform float neon; varying vec2 vUv;',
-  'void main(){',
-  '  vec4 c = texture2D(map, vUv);',
-  '  if (neon < 0.5){ gl_FragColor = vec4(c.rgb, 1.0); return; }',
-  '  float lum = dot(c.rgb, vec3(0.299,0.587,0.114));',
-  '  float sea = smoothstep(0.012, 0.055, c.b - c.r);',
-  '  vec3 seaC  = vec3(0.012,0.045,0.105);',
-  '  vec3 landC = vec3(0.045,0.115,0.150);',
-  '  vec3 base = mix(landC, seaC, sea);',
-  '  float line = smoothstep(0.97, 0.62, lum);',
-  '  vec3 lineC = mix(vec3(0.20,0.85,1.0), vec3(1.0,0.35,0.75), sea*0.35);',
-  '  gl_FragColor = vec4(base + lineC * line * 0.95, 1.0);',
-  '}'
-].join('\n');
-
+/* ===== 8. BASE MAP (地理院 シームレス写真 / 淡色) ===== */
+var TILE_VS=['varying vec2 vUv;',
+ 'void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }'].join('\n');
+var TILE_FS=['uniform sampler2D map; uniform float mode; varying vec2 vUv;',
+ 'void main(){',
+ '  vec4 c=texture2D(map,vUv);',
+ '  if(mode<0.5){',                                  // 衛星：わずかに減光＋寒色寄せ
+ '    vec3 s=c.rgb*vec3(0.94,0.97,1.02);',
+ '    gl_FragColor=vec4(s,1.0);',
+ '  } else {',                                       // 淡色：反転してワイヤー風
+ '    float lum=dot(c.rgb,vec3(0.299,0.587,0.114));',
+ '    float ink=pow(clamp(1.0-lum,0.0,1.0),0.72);',
+ '    gl_FragColor=vec4(vec3(0.028,0.055,0.098)+vec3(0.26,0.72,0.95)*ink*1.5,1.0);',
+ '  }',
+ '}'].join('\n');
 function makeTileMat(tex){
   return new THREE.ShaderMaterial({
-    uniforms: { map: { value: tex }, neon: { value: ST.neon ? 1 : 0 } },
-    vertexShader: TILE_VS, fragmentShader: TILE_FS,
-    depthWrite: true, transparent: false
-  });
+    uniforms:{ map:{value:tex}, mode:{value: ST.base==='sat'?0:1} },
+    vertexShader:TILE_VS, fragmentShader:TILE_FS, transparent:false });
 }
-var permCache = new Map();
-function tuneTex(tx){
-  tx.minFilter = THREE.LinearFilter;
-  tx.magFilter = THREE.LinearFilter;
-  tx.generateMipmaps = false;
-  tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
-  return tx;
-}
-/* perm=true: 地図タイル（破棄しない） / perm=false: 雨雲タイル（LRU破棄） */
-function loadTexture(url, perm){
-  var cache = perm ? permCache : tileCache;
-  if (cache.has(url)) return Promise.resolve(cache.get(url));
+function tuneTex(t){ t.minFilter=THREE.LinearFilter; t.magFilter=THREE.LinearFilter;
+  t.generateMipmaps=false; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; return t; }
+function loadTexture(url,perm){
+  var cache=perm?permCache:tileCache;
+  if(cache.has(url)) return Promise.resolve(cache.get(url));
   function attempt(cross){
-    return new Promise(function(res, rej){
-      var ld = new THREE.TextureLoader();
-      ld.crossOrigin = cross;                 // undefined = CORS属性を付けない
-      ld.load(url, function(tx){ res(tuneTex(tx)); }, undefined, function(e){ rej(e); });
+    return new Promise(function(res,rej){
+      var ld=new THREE.TextureLoader(); ld.crossOrigin=cross;
+      ld.load(url,function(tx){ res(tuneTex(tx)); },undefined,function(e){ rej(e); });
     });
   }
-  return attempt('anonymous').catch(function(){
-    return attempt(undefined);                // CORSヘッダ非対応サーバへのフォールバック
-  }).then(function(tx){
-    if (!perm && cache.size > CFG.TILE_CACHE_MAX){
-      var k = cache.keys().next().value;
-      var old = cache.get(k); if (old && old.dispose) old.dispose();
-      cache.delete(k);
+  return attempt('anonymous').catch(function(){ return attempt(undefined); }).then(function(tx){
+    if(!perm&&cache.size>CFG.TILE_CACHE_MAX){
+      var k=cache.keys().next().value, old=cache.get(k);
+      if(old&&old.dispose) old.dispose(); cache.delete(k);
     }
-    cache.set(url, tx);
-    return tx;
+    cache.set(url,tx); return tx;
   });
 }
-
-var mapTiles = { low: [], hi: [] };
-function buildMapLayer(z, store, yPos, onProg){
-  var r = tileRange(z), size = CFG.WORLD / r.n;
-  var jobs = [];
-  for (var x = r.x0; x <= r.x1; x++){
-    for (var y = r.y0; y <= r.y1; y++){
-      jobs.push({ x: x, y: y });
-    }
-  }
-  var total = jobs.length, done = 0, i = 0;
+function baseURL(z,x,y){
+  return ST.base==='sat' ? (EP.SAT+z+'/'+x+'/'+y+'.jpg') : (EP.PALE+z+'/'+x+'/'+y+'.png');
+}
+var mapTiles={low:[],hi:[]};
+function buildMapLayer(z,store,yPos,onProg){
+  var r=tileRange(z), size=CFG.WORLD/r.n, jobs=[],x,y;
+  for(x=r.x0;x<=r.x1;x++) for(y=r.y0;y<=r.y1;y++) jobs.push({x:x,y:y});
+  var total=jobs.length, done=0, i=0;
   function one(j){
-    var url = EP.GSI + z + '/' + j.x + '/' + j.y + '.png';
-    return loadTexture(url, true).then(function(tx){
-      var m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), makeTileMat(tx));
-      m.rotation.x = -Math.PI/2;
-      m.position.set(wXpx((j.x + 0.5) / r.n), yPos, wZpy((j.y + 0.5) / r.n));
-      m.userData.tex = tx;
+    return loadTexture(baseURL(z,j.x,j.y),true).then(function(tx){
+      var m=new THREE.Mesh(new THREE.PlaneGeometry(size,size),makeTileMat(tx));
+      m.rotation.x=-Math.PI/2;
+      m.position.set(wXpx((j.x+0.5)/r.n),yPos,wZpy((j.y+0.5)/r.n));
+      m.userData.tile={z:z,x:j.x,y:j.y};
       gMap.add(m); store.push(m);
-    }).catch(function(){ /* 欠損タイルは無視 */ })
-      .then(function(){ done++; if (onProg) onProg(done/total); });
+    }).catch(function(){}).then(function(){ done++; if(onProg) onProg(done/total); });
   }
   function batch(){
-    var chunk = [];
-    for (var k = 0; k < 8 && i < jobs.length; k++, i++) chunk.push(one(jobs[i]));
-    if (!chunk.length) return Promise.resolve();
+    var chunk=[];
+    for(var k=0;k<8&&i<jobs.length;k++,i++) chunk.push(one(jobs[i]));
+    if(!chunk.length) return Promise.resolve();
     return Promise.all(chunk).then(batch);
   }
   return batch();
 }
-function setMapStyle(){
-  var all = mapTiles.low.concat(mapTiles.hi);
-  for (var i=0;i<all.length;i++){
-    if (all[i].material.uniforms) all[i].material.uniforms.neon.value = ST.neon ? 1 : 0;
-  }
+function setBaseStyle(){
+  var all=mapTiles.low.concat(mapTiles.hi), i;
+  for(i=0;i<all.length;i++) if(all[i].material.uniforms) all[i].material.uniforms.mode.value=(ST.base==='sat'?0:1);
+  // テクスチャ差し替え（衛星⇄淡色）
+  all.forEach(function(m){
+    var t=m.userData.tile; if(!t) return;
+    loadTexture(baseURL(t.z,t.x,t.y),true).then(function(tx){
+      if(m.material.uniforms) m.material.uniforms.map.value=tx;
+    }).catch(function(){});
+  });
 }
 function setHiRes(on){
   var i;
-  for (i=0;i<mapTiles.hi.length;i++) mapTiles.hi[i].visible = on;
-  for (i=0;i<mapTiles.low.length;i++) mapTiles.low[i].visible = !on || mapTiles.hi.length === 0;
+  for(i=0;i<mapTiles.hi.length;i++) mapTiles.hi[i].visible=on;
+  for(i=0;i<mapTiles.low.length;i++) mapTiles.low[i].visible=(!on||mapTiles.hi.length===0);
 }
 
-/* ===== 9. AMEDAS ===== */
-var ameMesh = null, ameGeo = null, ameMat = null;
-var AME_MAX = 1500;
-var dummy = new THREE.Object3D();
-var tmpColor = new THREE.Color();
-
-function ameLatLon(s){
-  return {
-    lat: s.lat[0] + s.lat[1] / 60,
-    lon: s.lon[0] + s.lon[1] / 60
-  };
-}
+/* ===== 9. AMEDAS + WBGT ===== */
+function num(v){ if(v===null||v===undefined) return null;
+  if(Array.isArray(v)) return num(v[0]); var n=Number(v); return isFinite(n)?n:null; }
 function fmtObsTime(str){
-  // "2026-08-02T12:30:00+09:00" -> {disp,key}
-  var m = String(str).match(/(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
-  if (!m) return null;
-  return {
-    key: m[1]+m[2]+m[3]+m[4]+m[5]+m[6],
-    disp: m[2]+'/'+m[3]+' '+m[4]+':'+m[5]
-  };
+  var m=String(str).match(/(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+  if(!m) return null;
+  return { key:m[1]+m[2]+m[3]+m[4]+m[5]+m[6], disp:m[2]+'/'+m[3]+' '+m[4]+':'+m[5], hm:m[4]+':'+m[5],
+           date:new Date(m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5]+':'+m[6]+'+09:00') };
 }
-
+function solarAlt(date,lat,lon){
+  var n=date.getTime()/86400000 + 2440587.5 - 2451545.0;
+  var L=(280.460+0.9856474*n)%360;
+  var g=((357.528+0.9856003*n)%360)*Math.PI/180;
+  var lam=(L+1.915*Math.sin(g)+0.020*Math.sin(2*g))*Math.PI/180;
+  var eps=(23.439-0.0000004*n)*Math.PI/180;
+  var dec=Math.asin(Math.sin(eps)*Math.sin(lam));
+  var ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam));
+  var gmst=((18.697374558+24.06570982441908*n)%24+24)%24;
+  var H=(gmst*15+lon)*Math.PI/180-ra;
+  var la=lat*Math.PI/180;
+  return Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(H));
+}
+function calcWBGT(Ta,RH,WS,sun1h,lat,lon,date){
+  if(Ta===null||RH===null) return null;
+  var alt=solarAlt(date,lat,lon), sr=0;
+  if(sun1h!==null&&alt>0) sr=clamp(sun1h,0,1)*0.92*Math.sin(alt);
+  var ws=(WS===null?1.0:clamp(WS,0,8));
+  var w=0.735*Ta + 0.0374*RH + 0.00292*Ta*RH + 7.619*sr - 4.557*sr*sr - 0.0572*ws - 4.064;
+  return Math.round(w*10)/10;
+}
 function loadAmedas(){
-  var cached = lsGet(LS.TABLE, CFG.TABLE_TTL);
-  var pTable = cached ? Promise.resolve(cached)
-    : getJSON(EP.AME_TABLE).then(function(t){ lsSet(LS.TABLE, t); return t; });
-
-  return pTable.then(function(table){
-    ST.table = table;
-    boot(58, 'アメダス観測値を取得中…');
-    return getTEXT(EP.AME_TIME);
-  }).then(function(txt){
-    var f = fmtObsTime(txt.trim());
-    if (!f) throw new Error('time parse');
-    ST.obsTime = f.disp;
-    return getJSON(EP.AME_MAP + f.key + '.json');
-  }).then(function(obs){
-    ST.obs = obs;
-    ST.lastFetch = Date.now();
-    buildStations();
-    buildPillars();
-    $('obsT').textContent = ST.obsTime;
-    $('stAme').textContent = ST.obsTime;
-    renderStats();
-    return true;
-  });
-}
-
-function num(v){
-  if (v === null || v === undefined) return null;
-  if (Array.isArray(v)) return num(v[0]);
-  var n = Number(v);
-  return isFinite(n) ? n : null;
+  var cached=lsGet(LS.TABLE,CFG.TABLE_TTL);
+  var pT=cached?Promise.resolve(cached):getJSON(EP.AME_TABLE).then(function(t){ lsSet(LS.TABLE,t); return t; });
+  return pT.then(function(t){ ST.table=t; boot(62,'アメダス観測値を取得中…'); return getTEXT(EP.AME_TIME); })
+    .then(function(txt){
+      var f=fmtObsTime(txt.trim()); if(!f) throw new Error('time parse');
+      ST.obsTime=f.disp; ST.obsDate=f.date; ST.obsHM=f.hm;
+      return getJSON(EP.AME_MAP+f.key+'.json');
+    })
+    .then(function(o){
+      ST.obs=o; ST.lastFetch=Date.now();
+      buildStations(); buildIndex(); updateSurface(); renderAll();
+    });
 }
 function buildStations(){
-  var out = [], id;
-  for (id in ST.obs){
-    var st = ST.table[id];
-    if (!st || !st.lat || !st.lon) continue;
-    var ll = ameLatLon(st);
-    var o = ST.obs[id];
-    out.push({
-      id: id,
-      name: st.kjName || id,
-      kana: st.knName || '',
-      alt: st.alt,
-      lat: ll.lat, lon: ll.lon,
-      temp: num(o.temp),
-      precipitation1h: num(o.precipitation1h),
-      wind: num(o.wind),
-      windDirection: num(o.windDirection),
-      humidity: num(o.humidity),
-      sun1h: num(o.sun1h)
-    });
+  var out=[],id;
+  for(id in ST.obs){
+    var st=ST.table[id]; if(!st||!st.lat||!st.lon) continue;
+    var lat=st.lat[0]+st.lat[1]/60, lon=st.lon[0]+st.lon[1]/60, o=ST.obs[id];
+    var s={ id:id, name:st.kjName||id, kana:st.knName||'', alt:st.alt,
+      lat:lat, lon:lon, x:wX(lon), z:wZ(lat),
+      temp:num(o.temp), humidity:num(o.humidity), wind:num(o.wind),
+      precipitation1h:num(o.precipitation1h), sun1h:num(o.sun1h) };
+    s.wbgt=calcWBGT(s.temp,s.humidity,s.wind,s.sun1h,lat,lon,ST.obsDate||new Date());
+    out.push(s);
   }
-  ST.stations = out;
+  ST.stations=out;
+}
+var IDX=null;
+function buildIndex(){
+  IDX={};
+  for(var i=0;i<ST.stations.length;i++){
+    var s=ST.stations[i], k=Math.floor(s.x/CFG.CELL)+','+Math.floor(s.z/CFG.CELL);
+    if(!IDX[k]) IDX[k]=[];
+    IDX[k].push(i);
+  }
+}
+function nearStations(x,z){
+  var ix=Math.floor(x/CFG.CELL), iz=Math.floor(z/CFG.CELL), out=[];
+  for(var a=-1;a<=1;a++) for(var b=-1;b<=1;b++){
+    var arr=IDX[(ix+a)+','+(iz+b)];
+    if(arr) for(var i=0;i<arr.length;i++) out.push(arr[i]);
+  }
+  return out;
 }
 
-function buildPillars(){
-  if (!ameMesh){
-    ameGeo = new THREE.CylinderGeometry(0.055, 0.055, 1, 6, 1, false);
-    ameGeo.translate(0, 0.5, 0);
-    ameMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.94 });
-    ameMesh = new THREE.InstancedMesh(ameGeo, ameMat, AME_MAX);
-    ameMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    ameMesh.frustumCulled = false;
-    gAme.add(ameMesh);
+/* ===== 10. 分布サーフェス（IDW） ===== */
+var SURF={mesh:null,geo:null,mat:null,aVal:null,aCov:null,ramp:{}};
+var SURF_VS=['attribute float aVal; attribute float aCov;',
+ 'varying float vVal; varying float vCov;',
+ 'uniform float uMin,uMax,uH;',
+ 'void main(){ vVal=aVal; vCov=aCov; vec3 p=position;',
+ '  float t=clamp((aVal-uMin)/(uMax-uMin),0.0,1.0);',
+ '  p.y += t*uH*aCov;',
+ '  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }'].join('\n');
+var SURF_FS=['uniform sampler2D ramp; uniform float uMin,uMax,uBands,uOp;',
+ 'varying float vVal; varying float vCov;',
+ 'void main(){ if(vCov<=0.004) discard;',
+ '  float t=(vVal-uMin)/(uMax-uMin);',
+ '  if(uBands>0.5) t=(floor(t*uBands)+0.5)/uBands;',
+ '  t=clamp(t,0.002,0.998);',
+ '  gl_FragColor=vec4(texture2D(ramp,vec2(t,0.5)).rgb, uOp*clamp(vCov,0.0,1.0)); }'].join('\n');
+
+function buildSurface(){
+  var x0=wX(CFG.BBOX.w), x1=wX(CFG.BBOX.e), z0=wZ(CFG.BBOX.n), z1=wZ(CFG.BBOX.s);
+  var geo=new THREE.PlaneGeometry(x1-x0, z1-z0, CFG.SEG, CFG.SEG);
+  geo.rotateX(-Math.PI/2);
+  var n=geo.attributes.position.count;
+  SURF.aVal=new Float32Array(n); SURF.aCov=new Float32Array(n);
+  geo.setAttribute('aVal',new THREE.BufferAttribute(SURF.aVal,1));
+  geo.setAttribute('aCov',new THREE.BufferAttribute(SURF.aCov,1));
+  for(var k in METRICS) SURF.ramp[k]=makeRampTexture(METRICS[k]);
+  var M=METRICS[ST.metric];
+  SURF.mat=new THREE.ShaderMaterial({
+    uniforms:{ ramp:{value:SURF.ramp[ST.metric]}, uMin:{value:M.min}, uMax:{value:M.max},
+      uBands:{value:M.bands}, uOp:{value:ST.opacity}, uH:{value:0} },
+    vertexShader:SURF_VS, fragmentShader:SURF_FS,
+    transparent:true, depthWrite:false, side:THREE.DoubleSide });
+  SURF.mesh=new THREE.Mesh(geo,SURF.mat);
+  SURF.mesh.position.set((x0+x1)/2, 0.06, (z0+z1)/2);
+  SURF.mesh.renderOrder=1; SURF.mesh.frustumCulled=false;
+  SURF.geo=geo; scene.add(SURF.mesh);
+}
+function metricVal(s,key){ return s[key]===undefined?null:s[key]; }
+function updateSurface(){
+  if(!SURF.mesh) buildSurface();
+  if(!IDX) return;
+  var M=METRICS[ST.metric], key=ST.metric;
+  var pos=SURF.geo.attributes.position, n=pos.count;
+  var ox=SURF.mesh.position.x, oz=SURF.mesh.position.z;
+  var R2=CFG.R_SEARCH*CFG.R_SEARCH, i, j;
+  for(i=0;i<n;i++){
+    var x=pos.getX(i)+ox, z=pos.getZ(i)+oz;
+    var cand=nearStations(x,z), sw=0, sv=0, dmin=1e9;
+    for(j=0;j<cand.length;j++){
+      var s=ST.stations[cand[j]], v=metricVal(s,key);
+      if(v===null) continue;
+      var dx=s.x-x, dz=s.z-z, d2=dx*dx+dz*dz;
+      if(d2>R2) continue;
+      if(d2<dmin) dmin=d2;
+      var w=1/(d2+1e-5); sw+=w; sv+=w*v;
+    }
+    if(sw<=0){ SURF.aVal[i]=M.min; SURF.aCov[i]=0; continue; }
+    SURF.aVal[i]=sv/sw;
+    var d=Math.sqrt(dmin);
+    var cov=1-clamp((d-CFG.R_COV0)/(CFG.R_COV1-CFG.R_COV0),0,1);
+    SURF.aCov[i]=cov*cov*(3-2*cov);
   }
-  updatePillars();
+  SURF.geo.attributes.aVal.needsUpdate=true;
+  SURF.geo.attributes.aCov.needsUpdate=true;
+  SURF.mat.uniforms.ramp.value=SURF.ramp[key];
+  SURF.mat.uniforms.uMin.value=M.min;
+  SURF.mat.uniforms.uMax.value=M.max;
+  SURF.mat.uniforms.uBands.value=M.bands;
+  SURF.mat.uniforms.uOp.value=ST.opacity;
+  SURF.mat.uniforms.uH.value=ST.relief*M.relief;
+  SURF.mesh.visible=ST.surf;
 }
 
-function metricValue(s, key){
-  var v = s[key];
-  if (key === 'temp' && v === null) return null;
-  return v;
-}
-function updatePillars(){
-  if (!ameMesh) return;
-  var M = METRICS[ST.metric], n = 0, i;
-  var list = ST.stations;
-  ameMesh.userData.map = [];
-  for (i = 0; i < list.length && n < AME_MAX; i++){
-    var s = list[i];
-    var v = metricValue(s, ST.metric);
-    if (v === null) continue;
-    if (M.hideZero && v <= 0) continue;
-    var t = (v - M.min) / (M.max - M.min);
-    var h = clamp(0.16 + t * M.hMax, 0.10, 14) * ST.hScale;
-    dummy.position.set(wX(s.lon), 0.04, wZ(s.lat));
-    dummy.scale.set(1, h, 1);
-    dummy.rotation.set(0,0,0);
-    dummy.updateMatrix();
-    ameMesh.setMatrixAt(n, dummy.matrix);
-    var c = ramp(M.stops, v);
-    tmpColor.setRGB(c[0]/255, c[1]/255, c[2]/255);
-    ameMesh.setColorAt(n, tmpColor);
-    ameMesh.userData.map[n] = i;
-    n++;
+/* ===== 11. HUD（凡例・サマリー・スケール） ===== */
+function renderLegend(){
+  var M=METRICS[ST.metric], h='', i;
+  $('lgTtl').textContent=M.label+(M.unit?(' '+M.unit):'');
+  if(M.levels){
+    for(i=M.levels.length-1;i>=0;i--)
+      h+='<div class="lgRow"><span class="sw" style="background:'+M.levels[i][2]+'"></span>'+
+         M.levels[i][1]+' <span class="n">'+M.levels[i][0]+'</span></div>';
+  } else if(M.legend){
+    for(i=0;i<M.legend.length;i++)
+      h+='<div class="lgRow"><span class="sw" style="background:'+metricColorCSS(ST.metric,M.legend[i][0])+'"></span>'+
+         M.legend[i][1]+'</div>';
   }
-  ameMesh.count = n;
-  ameMesh.instanceMatrix.needsUpdate = true;
-  if (ameMesh.instanceColor) ameMesh.instanceColor.needsUpdate = true;
-  ameMesh.visible = ST.pillar;
-  updateLegend();
+  $('lgBody').innerHTML=h;
+  var g=[],k;
+  for(k=0;k<=12;k++) g.push(css(k/12,M.stops)+' '+Math.round(100-k/12*100)+'%');
+  $('vbar').style.background='linear-gradient(180deg,'+g.reverse().join(',')+')';
+  $('vMax').textContent=M.max+(M.unit||'');
+  $('vMin').textContent=M.min+(M.unit||'');
 }
-
-function updateLegend(){
-  var M = METRICS[ST.metric];
-  var g = [], i;
-  for (i = 0; i <= 10; i++){
-    var v = M.min + (M.max - M.min) * i / 10;
-    var c = ramp(M.stops, v);
-    g.push('rgb(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ') ' + (i*10) + '%');
+function renderSummary(){
+  var M=METRICS[ST.metric], key=ST.metric, vals=[], i;
+  for(i=0;i<ST.stations.length;i++){
+    var v=metricVal(ST.stations[i],key);
+    if(v!==null) vals.push({v:v,s:ST.stations[i]});
   }
-  $('lgBar').style.background = 'linear-gradient(90deg,' + g.join(',') + ')';
-  $('lgTtl').textContent = M.label + ' ' + M.unit;
-  var mid = (M.min + M.max) / 2;
-  $('lgLbl').innerHTML = '<span>' + M.min + '</span><span>' + mid + '</span><span>' + M.max + '</span>';
+  if(!vals.length){ $('sumBig').textContent='--'; $('hist').innerHTML=''; return vals; }
+  vals.sort(function(a,b){ return b.v-a.v; });
+  var hi=vals[0];
+  $('sumSub').textContent=(key==='wbgt'?'全国 最大WBGT':'全国 最高'+M.label);
+  $('sumBig').innerHTML='<span style="color:'+metricColorCSS(key,hi.v)+'">'+hi.v.toFixed(1)+'</span>'+
+    '<span style="font-size:15px;color:var(--dim)"> '+M.unit+'</span>';
+  $('sumSml').textContent=hi.s.name+' ／ '+vals.length+'地点';
+  // ヒストグラム
+  var B=14, bins=new Array(B), mx=0;
+  for(i=0;i<B;i++) bins[i]=0;
+  for(i=0;i<vals.length;i++){
+    var t=clamp((vals[i].v-M.min)/(M.max-M.min),0,0.999);
+    var b=Math.floor(t*B); bins[b]++; if(bins[b]>mx) mx=bins[b];
+  }
+  var h='';
+  for(i=0;i<B;i++){
+    var hp=mx?Math.max(2,Math.round(bins[i]/mx*44)):2;
+    h+='<i style="height:'+hp+'px;background:'+css((i+0.5)/B,M.stops)+'"></i>';
+  }
+  $('hist').innerHTML=h;
+  return vals;
 }
-
-function renderStats(){
-  var M = METRICS[ST.metric], vals = [], i;
-  for (i=0;i<ST.stations.length;i++){
-    var v = metricValue(ST.stations[i], ST.metric);
-    if (v !== null) vals.push({ v: v, s: ST.stations[i] });
-  }
-  if (!vals.length){ $('statBox').innerHTML = '<div class="mut">データなし</div>'; return; }
-  vals.sort(function(a,b){ return b.v - a.v; });
-  var sum = 0; for (i=0;i<vals.length;i++) sum += vals[i].v;
-  var hi = vals[0], lo = vals[vals.length-1];
-  var c = ramp(M.stops, hi.v);
-  $('statBox').innerHTML =
-    '<div class="kv"><span>最高</span><b style="color:rgb('+Math.round(c[0])+','+Math.round(c[1])+','+Math.round(c[2])+')">'+
-      hi.v.toFixed(1)+M.unit+' <span class="mut">'+hi.s.name+'</span></b></div>'+
+function renderSheetStats(vals){
+  var M=METRICS[ST.metric], key=ST.metric, i;
+  if(!vals||!vals.length){ $('statBox').innerHTML='<div class="mut">データなし</div>'; return; }
+  var sum=0; for(i=0;i<vals.length;i++) sum+=vals[i].v;
+  var hi=vals[0], lo=vals[vals.length-1];
+  $('statBox').innerHTML=
+    '<div class="kv"><span>最高</span><b style="color:'+metricColorCSS(key,hi.v)+'">'+hi.v.toFixed(1)+M.unit+' <span class="mut">'+hi.s.name+'</span></b></div>'+
     '<div class="kv"><span>最低</span><b>'+lo.v.toFixed(1)+M.unit+' <span class="mut">'+lo.s.name+'</span></b></div>'+
     '<div class="kv"><span>平均</span><b>'+(sum/vals.length).toFixed(1)+M.unit+'</b></div>'+
-    '<div class="kv"><span>観測地点</span><b>'+vals.length+' 地点</b></div>';
-
-  var rk = '<div class="kv mut"><span>上位10</span><span>下位5</span></div>';
-  var top = '', bot = '';
-  for (i=0;i<Math.min(10, vals.length);i++)
-    top += '<div class="kv"><span>'+(i+1)+'. '+vals[i].s.name+'</span><b>'+vals[i].v.toFixed(1)+M.unit+'</b></div>';
-  for (i=0;i<Math.min(5, vals.length);i++){
-    var e = vals[vals.length-1-i];
-    bot += '<div class="kv"><span>'+e.s.name+'</span><b>'+e.v.toFixed(1)+M.unit+'</b></div>';
-  }
-  $('rankBox').innerHTML = top + '<div class="h" style="margin-top:8px;">下位</div>' + bot;
+    '<div class="kv"><span>観測地点</span><b>'+vals.length+' 地点</b></div>'+
+    '<div class="kv"><span>観測時刻</span><b>'+ST.obsTime+'</b></div>';
+  var top='',bot='';
+  for(i=0;i<Math.min(15,vals.length);i++)
+    top+='<div class="kv"><span>'+(i+1)+'. '+vals[i].s.name+'</span><b style="color:'+metricColorCSS(key,vals[i].v)+'">'+vals[i].v.toFixed(1)+M.unit+'</b></div>';
+  for(i=0;i<Math.min(5,vals.length);i++){ var e=vals[vals.length-1-i];
+    bot+='<div class="kv"><span>'+e.s.name+'</span><b>'+e.v.toFixed(1)+M.unit+'</b></div>'; }
+  $('rankBox').innerHTML='<div class="mut" style="margin-bottom:4px;">'+M.label+' 上位</div>'+top+
+    '<div class="mut" style="margin:8px 0 4px;">下位</div>'+bot;
+  if(key==='wbgt'){
+    var cnt=[0,0,0,0,0];
+    for(i=0;i<vals.length;i++){ var w=vals[i].v; cnt[ w>=31?4:w>=28?3:w>=25?2:w>=21?1:0 ]++; }
+    var L=METRICS.wbgt.levels, hh='<div class="kv mut"><span>危険度分布</span><span>'+vals.length+'地点</span></div>';
+    for(i=L.length-1;i>=0;i--)
+      hh+='<div class="kv"><span><span class="sw" style="display:inline-block;width:11px;height:11px;background:'+L[i][2]+';margin-right:6px;vertical-align:middle;"></span>'+L[i][1]+' ('+L[i][0]+')</span><b>'+cnt[i]+'</b></div>';
+    $('wbgtBox').innerHTML=hh; $('wbgtBox').style.display='block';
+  } else $('wbgtBox').style.display='none';
+}
+function renderAll(){
+  renderLegend();
+  var vals=renderSummary();
+  renderSheetStats(vals);
+  $('stTxt').textContent='アメダス '+ST.stations.length+'地点を観測中';
+  $('stClock').textContent=ST.obsHM||'--:--';
+  $('stAme').textContent=ST.obsTime;
+  labTick=0;
 }
 
-/* ===== 10. RAIN NOWCAST ===== */
-var rainTilesFlat = [], rainCols = null, rainColGeo = null, rainColMat = null;
-var RAIN_MAX = 20000;
-
-function loadRainTimes(){
-  return Promise.all([
-    getJSON(EP.NOWC_T1).catch(function(){ return []; }),
-    getJSON(EP.NOWC_T2).catch(function(){ return []; })
-  ]).then(function(r){
-    var a = (r[0] || []).concat(r[1] || []);
-    var seen = {}, out = [];
-    for (var i=0;i<a.length;i++){
-      var e = a[i];
-      if (!e || !e.basetime || !e.validtime) continue;
-      if (seen[e.validtime]) continue;
-      seen[e.validtime] = 1;
-      out.push({ basetime: e.basetime, validtime: e.validtime, elem: e.elements && e.elements[0] ? e.elements[0] : 'hrpns' });
+/* ===== 12. CITY LABELS ===== */
+var CITY=[['札幌',141.35,43.06],['青森',140.74,40.82],['盛岡',141.15,39.70],['仙台',140.87,38.27],
+  ['新潟',139.02,37.92],['金沢',136.66,36.59],['東京',139.69,35.69],['名古屋',136.91,35.18],
+  ['大阪',135.50,34.69],['広島',132.46,34.40],['徳島',134.55,34.07],['福岡',130.40,33.59],
+  ['熊本',130.71,32.79],['鹿児島',130.56,31.60],['那覇',127.68,26.21]];
+var labEls=[], labVec=new THREE.Vector3(), labTick=0;
+function initLabels(){
+  var box=$('labels');
+  for(var i=0;i<CITY.length;i++){
+    var d=document.createElement('div'); d.className='lab';
+    d.innerHTML='<b>--</b>'+CITY[i][0]+'<i></i>';
+    box.appendChild(d); labEls.push(d);
+  }
+}
+function cityValue(lon,lat){
+  if(!IDX) return null;
+  var x=wX(lon), z=wZ(lat), cand=nearStations(x,z), best=null, bd=1e9;
+  for(var i=0;i<cand.length;i++){
+    var s=ST.stations[cand[i]], v=metricVal(s,ST.metric);
+    if(v===null) continue;
+    var dx=s.x-x, dz=s.z-z, d=dx*dx+dz*dz;
+    if(d<bd){ bd=d; best=v; }
+  }
+  return best;
+}
+function updateLabels(){
+  if(!ST.labels){ for(var q=0;q<labEls.length;q++) labEls[q].style.display='none'; return; }
+  labTick++;
+  var recolor=(labTick%15===1);
+  for(var i=0;i<CITY.length;i++){
+    labVec.set(wX(CITY[i][1]),0.4,wZ(CITY[i][2])); labVec.project(camera);
+    var el=labEls[i];
+    if(labVec.z>1||labVec.x<-1.05||labVec.x>1.05||labVec.y<-1.05||labVec.y>1.05){ el.style.display='none'; continue; }
+    el.style.display='block';
+    el.style.left=((labVec.x*0.5+0.5)*innerWidth)+'px';
+    el.style.top=((-labVec.y*0.5+0.5)*innerHeight)+'px';
+    if(recolor){
+      var v=cityValue(CITY[i][1],CITY[i][2]), b=el.firstChild;
+      b.textContent=(v===null?'--':(Math.round(v*10)/10).toFixed(ST.metric==='humidity'?0:1));
+      b.style.color=(v===null?'#fff':metricColorCSS(ST.metric,v));
     }
-    out.sort(function(x,y){ return x.validtime < y.validtime ? -1 : 1; });
-    ST.rainTimes = out;
-    // 実況の最新（basetime==validtime）を初期表示
-    var idx = 0;
-    for (var k=0;k<out.length;k++) if (out[k].basetime === out[k].validtime) idx = k;
-    ST.rainIdx = out.length ? idx : 0;
-    var sl = $('rainSl');
-    sl.max = Math.max(0, out.length - 1);
-    sl.value = ST.rainIdx;
-    return out;
-  });
-}
-function rainTileURL(t, x, y, z){
-  return EP.NOWC + t.basetime + '/none/' + t.validtime + '/surf/hrpns/' + z + '/' + x + '/' + y + '.png';
-}
-function fmtValid(v){
-  var m = String(v).match(/(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/);
-  if (!m) return v;
-  var d = new Date(Date.UTC(+m[1], +m[2]-1, +m[3], +m[4], +m[5]));
-  d = new Date(d.getTime() + 9*3600*1000);
-  return pad2(d.getUTCMonth()+1)+'/'+pad2(d.getUTCDate())+' '+pad2(d.getUTCHours())+':'+pad2(d.getUTCMinutes());
-}
-
-function clearRain(){
-  for (var i=0;i<rainTilesFlat.length;i++){
-    var m = rainTilesFlat[i];
-    gRain.remove(m);
-    if (m.geometry) m.geometry.dispose();
-    if (m.material) m.material.dispose();   // textureはキャッシュ側で管理
-  }
-  rainTilesFlat = [];
-}
-function showRain(idx){
-  if (!ST.rainTimes.length) return Promise.resolve();
-  idx = clamp(idx, 0, ST.rainTimes.length - 1);
-  ST.rainIdx = idx;
-  var t = ST.rainTimes[idx];
-  var forecast = t.validtime !== t.basetime;
-  $('rainTimeLbl').innerHTML =
-    '<span class="dot" style="background:'+(forecast?'var(--mg)':'var(--cy)')+'"></span>' +
-    fmtValid(t.validtime) + ' ' + (forecast ? '予測' : '実況');
-  $('stRain').textContent = fmtValid(t.validtime);
-  $('rainSl').value = idx;
-
-  var z = CFG.RAIN_Z, r = tileRange(z), size = CFG.WORLD / r.n;
-  var jobs = [], x, y;
-  for (x = r.x0; x <= r.x1; x++) for (y = r.y0; y <= r.y1; y++) jobs.push({ x:x, y:y });
-
-  clearRain();
-  var cells = [];
-  return Promise.all(jobs.map(function(j){
-    var url = rainTileURL(t, j.x, j.y, z);
-    return loadTexture(url).then(function(tx){
-      var m = new THREE.Mesh(
-        new THREE.PlaneGeometry(size, size),
-        new THREE.MeshBasicMaterial({ map: tx, transparent: true, opacity: 0.78, depthWrite: false })
-      );
-      m.rotation.x = -Math.PI/2;
-      m.position.set(wXpx((j.x+0.5)/r.n), 0.30, wZpy((j.y+0.5)/r.n));
-      m.visible = ST.rainOn && !ST.rain3D;
-      m.renderOrder = 2;
-      gRain.add(m); rainTilesFlat.push(m);
-      if (ST.rain3D) sampleRainTile(tx, j, r, cells);
-    }).catch(function(){});
-  })).then(function(){
-    if (ST.rain3D) buildRainColumns(cells);
-    else if (rainCols) rainCols.visible = false;
-  });
-}
-
-/* タイル画素を読み取り3D柱化（CORS不可時はflatにフォールバック） */
-var sampleCanvas = null, sampleCtx = null;
-function sampleRainTile(tex, j, r, out){
-  try{
-    if (!sampleCanvas){
-      sampleCanvas = document.createElement('canvas');
-      sampleCanvas.width = CFG.RAIN_GRID; sampleCanvas.height = CFG.RAIN_GRID;
-      sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
-    }
-    var img = tex.image;
-    if (!img) return;
-    sampleCtx.clearRect(0,0,CFG.RAIN_GRID,CFG.RAIN_GRID);
-    sampleCtx.drawImage(img, 0, 0, CFG.RAIN_GRID, CFG.RAIN_GRID);
-    var d = sampleCtx.getImageData(0,0,CFG.RAIN_GRID,CFG.RAIN_GRID).data;
-    var step = 1 / (r.n * CFG.RAIN_GRID);
-    for (var py = 0; py < CFG.RAIN_GRID; py++){
-      for (var px = 0; px < CFG.RAIN_GRID; px++){
-        var o = (py * CFG.RAIN_GRID + px) * 4;
-        if (d[o+3] < 40) continue;
-        var lv = rainLevel(d[o], d[o+1], d[o+2]);
-        if (lv < 0) continue;
-        out.push({
-          x: (j.x + (px + 0.5) / CFG.RAIN_GRID) / r.n,
-          y: (j.y + (py + 0.5) / CFG.RAIN_GRID) / r.n,
-          lv: lv, step: step
-        });
-      }
-    }
-  }catch(e){
-    sampleRainTile.failed = true;
   }
 }
-function buildRainColumns(cells){
-  if (!rainCols){
-    rainColGeo = new THREE.BoxGeometry(1, 1, 1);
-    rainColGeo.translate(0, 0.5, 0);
-    rainColMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.72, depthWrite: false });
-    rainCols = new THREE.InstancedMesh(rainColGeo, rainColMat, RAIN_MAX);
-    rainCols.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    rainCols.frustumCulled = false;
-    rainCols.renderOrder = 3;
-    gRain.add(rainCols);
-  }
-  if (sampleRainTile.failed){
-    rainCols.visible = false;
-    ST.rain3D = false;
-    syncBtns();
-    for (var q=0;q<rainTilesFlat.length;q++) rainTilesFlat[q].visible = ST.rainOn;
-    toast('タイル画素の読取が制限されたため平面表示に切替えました');
-    return;
-  }
-  var n = 0;
-  for (var i=0;i<cells.length && n<RAIN_MAX;i++){
-    var c = cells[i];
-    var w = c.step * CFG.WORLD * 0.95;
-    var mm = RAIN_LUT[c.lv].mm;
-    var h = Math.pow(mm / 100, 0.55) * 6.0 + 0.08;
-    dummy.position.set(wXpx(c.x), 0.30, wZpy(c.y));
-    dummy.scale.set(w, h, w);
-    dummy.rotation.set(0,0,0);
-    dummy.updateMatrix();
-    rainCols.setMatrixAt(n, dummy.matrix);
-    var col = RAIN_LUT[c.lv].c;
-    tmpColor.setRGB(col[0]/255, col[1]/255, col[2]/255);
-    rainCols.setColorAt(n, tmpColor);
-    n++;
-  }
-  rainCols.count = n;
-  rainCols.instanceMatrix.needsUpdate = true;
-  if (rainCols.instanceColor) rainCols.instanceColor.needsUpdate = true;
-  rainCols.visible = ST.rainOn && ST.rain3D;
-}
-function renderRainLegend(){
-  var h = '<div class="kv mut"><span>強さ (mm/h)</span><span>色</span></div>';
-  for (var i=0;i<RAIN_LUT.length;i++){
-    var c = RAIN_LUT[i].c;
-    h += '<div class="kv"><span>'+RAIN_LUT[i].t+'</span>'+
-         '<b><span class="dot" style="background:rgb('+c[0]+','+c[1]+','+c[2]+')"></span></b></div>';
-  }
-  $('rainLg').innerHTML = h;
-}
 
-/* ===== 11. TYPHOON ===== */
-function numDeep(v){
-  if (v === null || v === undefined) return null;
-  if (typeof v === 'number') return isFinite(v) ? v : null;
-  if (typeof v === 'string'){ var n = parseFloat(v); return isFinite(n) ? n : null; }
-  if (typeof v === 'object'){
-    if ('value' in v) return numDeep(v.value);
-    if ('degree' in v) return numDeep(v.degree);
+/* ===== 13. PICK ===== */
+var ndc=new THREE.Vector2(), planeY=new THREE.Plane(new THREE.Vector3(0,1,0),0), hitP=new THREE.Vector3();
+function pick(cx,cy){
+  if(!IDX) return;
+  ndc.x=(cx/innerWidth)*2-1; ndc.y=-(cy/innerHeight)*2+1;
+  raycaster.setFromCamera(ndc,camera);
+  if(!raycaster.ray.intersectPlane(planeY,hitP)){ $('info').classList.remove('on'); return; }
+  var cand=nearStations(hitP.x,hitP.z), best=null,bd=1e9;
+  for(var i=0;i<cand.length;i++){
+    var s=ST.stations[cand[i]], dx=s.x-hitP.x, dz=s.z-hitP.z, d=dx*dx+dz*dz;
+    if(d<bd){ bd=d; best=s; }
   }
-  return null;
-}
-function strDeep(v){
-  if (v === null || v === undefined) return '';
-  if (typeof v === 'string' || typeof v === 'number') return String(v);
-  if (typeof v === 'object'){
-    if ('value' in v) return strDeep(v.value);
-    if ('text' in v) return strDeep(v.text);
-  }
-  return '';
-}
-function parseTime(s){
-  if (!s) return null;
-  s = String(s);
-  var m = s.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-  if (m) return new Date(s).getTime();
-  m = s.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/);
-  if (m) return Date.UTC(+m[1], +m[2]-1, +m[3], +m[4], +m[5]);
-  return null;
-}
-function collectPts(obj, out, depth){
-  depth = depth || 0;
-  if (!obj || depth > 9) return;
-  if (Array.isArray(obj)){ for (var i=0;i<obj.length;i++) collectPts(obj[i], out, depth+1); return; }
-  if (typeof obj !== 'object') return;
-  var lat = numDeep(obj.lat !== undefined ? obj.lat : (obj.latitude !== undefined ? obj.latitude : null));
-  var lon = numDeep(obj.lon !== undefined ? obj.lon : (obj.longitude !== undefined ? obj.longitude : (obj.lng !== undefined ? obj.lng : null)));
-  if (lat === null && obj.center) lat = numDeep(obj.center.lat);
-  if (lon === null && obj.center) lon = numDeep(obj.center.lon);
-  if (lat !== null && lon !== null && lat > -20 && lat < 70 && lon > 90 && lon < 200){
-    var tm = obj.validtime || obj.time || obj.datetime || obj.date || obj._dateTime || obj.dateTime;
-    out.push({
-      lat: lat, lon: lon,
-      t: parseTime(strDeep(tm)),
-      tRaw: strDeep(tm),
-      pres: numDeep(obj.pressure !== undefined ? obj.pressure : obj.centerPressure),
-      wind: numDeep(obj.maximumWind !== undefined ? obj.maximumWind : (obj.wind !== undefined ? obj.wind : obj.windSpeed)),
-      cls: strDeep(obj['class'] !== undefined ? obj['class'] : (obj.category !== undefined ? obj.category : obj.intensity))
-    });
-  }
-  for (var k in obj){ if (Object.prototype.hasOwnProperty.call(obj, k)) collectPts(obj[k], out, depth+1); }
-}
-
-function loadTyphoon(){
-  return getJSON(EP.TY_TARGET).then(function(ids){
-    if (!ids || !ids.length){ ST.typhoons = []; renderTyphoon(); return; }
-    var list = [];
-    for (var i=0;i<ids.length;i++){
-      var id = typeof ids[i] === 'string' ? ids[i] : strDeep(ids[i]);
-      if (id) list.push(id);
-    }
-    return Promise.all(list.map(function(id){
-      return Promise.all([
-        getJSON(EP.TY_DATA + id + '/specifications.json').catch(function(){ return null; }),
-        getJSON(EP.TY_DATA + id + '/forecast.json').catch(function(){ return null; })
-      ]).then(function(r){
-        var pts = [];
-        collectPts(r[0], pts, 0);
-        collectPts(r[1], pts, 0);
-        var seen = {}, uniq = [];
-        for (var k=0;k<pts.length;k++){
-          var key = pts[k].lat.toFixed(2)+'/'+pts[k].lon.toFixed(2)+'/'+(pts[k].t||k);
-          if (seen[key]) continue; seen[key] = 1; uniq.push(pts[k]);
-        }
-        uniq.sort(function(a,b){ return (a.t||0) - (b.t||0); });
-        var nm = '';
-        try{
-          var s = JSON.stringify(r[0] || {});
-          var mm = s.match(/"(?:name|typhoonName|nameKana|nameJp)"\s*:\s*"([^"]+)"/);
-          if (mm) nm = mm[1];
-        }catch(e){}
-        return { id: id, name: nm, pts: uniq };
-      });
-    })).then(function(res){
-      ST.typhoons = res.filter(function(x){ return x.pts.length > 0; });
-      renderTyphoon();
-    });
-  }).catch(function(e){
-    ST.typhoons = [];
-    $('tyBox').innerHTML = '<div class="mut">台風情報を取得できませんでした（'+e.message+'）</div>';
-  });
-}
-
-function renderTyphoon(){
-  while (gTy.children.length) {
-    var c = gTy.children[0];
-    if (c.geometry) c.geometry.dispose();
-    gTy.remove(c);
-  }
-  $('stTy').textContent = ST.typhoons.length ? (ST.typhoons.length + '個') : 'なし';
-  if (!ST.typhoons.length){
-    $('tyBox').innerHTML = '<div class="card"><div class="big" style="color:var(--gr)">0</div>' +
-      '<div class="mut">現在、気象庁が情報を発表している台風はありません。</div></div>';
-    return;
-  }
-  var now = Date.now(), html = '';
-  ST.typhoons.forEach(function(ty, ti){
-    var past = [], fut = [], cur = null, i;
-    for (i=0;i<ty.pts.length;i++){
-      var p = ty.pts[i];
-      if (p.t === null || p.t <= now + 60000){ past.push(p); cur = p; }
-      else fut.push(p);
-    }
-    if (!cur && ty.pts.length) cur = ty.pts[0];
-
-    drawTrack(past, 0x39d7ff, 0.055);
-    if (cur && fut.length) drawTrack([cur].concat(fut), 0xff3ea5, 0.05);
-
-    fut.forEach(function(p){
-      var m = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.16, 0),
-        new THREE.MeshBasicMaterial({ color: 0xff3ea5, transparent: true, opacity: 0.9 })
-      );
-      m.position.set(wX(p.lon), 1.2, wZ(p.lat));
-      gTy.add(m);
-      dropLine(p, 0xff3ea5, 1.2);
-    });
-
-    if (cur){
-      var eye = new THREE.Mesh(
-        new THREE.SphereGeometry(0.22, 16, 12),
-        new THREE.MeshBasicMaterial({ color: 0xffffff })
-      );
-      eye.position.set(wX(cur.lon), 1.6, wZ(cur.lat));
-      eye.userData.pulse = 1;
-      gTy.add(eye);
-      var ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.5, 0.62, 48),
-        new THREE.MeshBasicMaterial({ color: 0x39d7ff, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
-      );
-      ring.rotation.x = -Math.PI/2;
-      ring.position.set(wX(cur.lon), 0.06, wZ(cur.lat));
-      ring.userData.spin = 1;
-      gTy.add(ring);
-      dropLine(cur, 0x39d7ff, 1.6);
-      ty.cur = cur;
-    }
-
-    html += '<div class="card">' +
-      '<div class="kv"><span>' + (ty.name ? ty.name : '台風') + '</span><b>' + ty.id + '</b></div>' +
-      (cur ? ('<div class="kv"><span>中心位置</span><b>' + cur.lat.toFixed(1) + '°N ' + cur.lon.toFixed(1) + '°E</b></div>' +
-        (cur.pres !== null ? '<div class="kv"><span>中心気圧</span><b>' + cur.pres + ' hPa</b></div>' : '') +
-        (cur.wind !== null ? '<div class="kv"><span>最大風速</span><b>' + cur.wind + ' m/s</b></div>' : '') +
-        (cur.tRaw ? '<div class="kv"><span>時刻</span><b class="mut">' + cur.tRaw + '</b></div>' : '')) : '') +
-      '<div class="kv"><span>予報点</span><b>' + fut.length + ' 点</b></div>' +
-      '</div>';
-    if (ti === 0 && cur) ST.tyFocus = cur;
-  });
-  $('tyBox').innerHTML = html;
-  gTy.visible = ST.tyOn;
-}
-function drawTrack(pts, color, rad){
-  if (pts.length < 2) return;
-  var v = pts.map(function(p){ return new THREE.Vector3(wX(p.lon), 1.2, wZ(p.lat)); });
-  var curve = new THREE.CatmullRomCurve3(v);
-  var geo = new THREE.TubeGeometry(curve, Math.max(16, v.length * 8), rad, 6, false);
-  var mat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.9 });
-  gTy.add(new THREE.Mesh(geo, mat));
-}
-function dropLine(p, color, h){
-  var g = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(wX(p.lon), 0.02, wZ(p.lat)),
-    new THREE.Vector3(wX(p.lon), h, wZ(p.lat))
-  ]);
-  gTy.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: color, transparent: true, opacity: 0.5 })));
-}
-
-/* ===== 12. WEATHER CHART (前線・気圧配置) ===== */
-function collectPng(o, out, d){
-  d = d || 0;
-  if (!o || d > 6) return;
-  if (typeof o === 'string'){ if (/\d{14}.*\.png$/.test(o)) out.push(o); return; }
-  if (Array.isArray(o)){ for (var i=0;i<o.length;i++) collectPng(o[i], out, d+1); return; }
-  if (typeof o === 'object'){ for (var k in o) if (Object.prototype.hasOwnProperty.call(o,k)) collectPng(o[k], out, d+1); }
-}
-function loadChart(){
-  $('chartMsg').textContent = '取得中…';
-  return getJSON(EP.WMAP_LIST).then(function(j){
-    var pngs = [];
-    collectPng(j, pngs, 0);
-    if (!pngs.length) throw new Error('画像が見つかりません');
-    pngs.sort();
-    var f = pngs[pngs.length - 1];
-    var img = $('chartImg');
-    img.onload = function(){
-      img.style.display = 'block';
-      $('chartMsg').textContent = '速報天気図 ' + f.substr(0,4)+'/'+f.substr(4,2)+'/'+f.substr(6,2)+' '+f.substr(8,2)+':'+f.substr(10,2)+' (UTC基準ファイル名)';
-    };
-    img.onerror = function(){ $('chartMsg').textContent = '画像の読み込みに失敗しました'; };
-    img.src = EP.WMAP_PNG + f;
-  }).catch(function(e){
-    $('chartMsg').textContent = '取得できませんでした（' + e.message + '）';
-  });
-}
-
-/* ===== 13. PICK (タップ判定) ===== */
-var ndc = new THREE.Vector2();
-function pick(cx, cy){
-  if (!ameMesh || !ameMesh.visible || !ameMesh.count) return;
-  ndc.x = (cx / innerWidth) * 2 - 1;
-  ndc.y = -(cy / innerHeight) * 2 + 1;
-  raycaster.setFromCamera(ndc, camera);
-  var hits = raycaster.intersectObject(ameMesh, false);
-  if (!hits.length){ $('info').classList.remove('on'); return; }
-  var iid = hits[0].instanceId;
-  if (iid === undefined || iid === null) return;
-  var si = ameMesh.userData.map[iid];
-  var s = ST.stations[si];
-  if (!s) return;
-  var M = METRICS[ST.metric];
-  var v = metricValue(s, ST.metric);
-  var c = ramp(M.stops, v === null ? M.min : v);
-  $('infoIn').innerHTML =
-    '<div style="font-size:var(--fs-l);font-weight:800;">' + s.name + ' <span class="mut" style="font-size:var(--fs-s)">' + (s.kana||'') + '</span></div>' +
-    '<div class="big" style="color:rgb('+Math.round(c[0])+','+Math.round(c[1])+','+Math.round(c[2])+')">' +
-      (v === null ? '—' : v.toFixed(1)) + '<span style="font-size:13px;"> ' + M.unit + '</span></div>' +
-    '<div class="kv"><span>気温</span><b>' + (s.temp===null?'—':s.temp.toFixed(1)+'℃') + '</b></div>' +
-    '<div class="kv"><span>降水量/h</span><b>' + (s.precipitation1h===null?'—':s.precipitation1h.toFixed(1)+'mm') + '</b></div>' +
-    '<div class="kv"><span>風速</span><b>' + (s.wind===null?'—':s.wind.toFixed(1)+'m/s') + '</b></div>' +
-    '<div class="kv"><span>湿度</span><b>' + (s.humidity===null?'—':s.humidity+'%') + '</b></div>' +
-    '<div class="kv"><span>標高 / 位置</span><b class="mut">' + (s.alt!==undefined?s.alt+'m / ':'') + s.lat.toFixed(3)+'°N '+s.lon.toFixed(3)+'°E</b></div>' +
-    '<div class="mut" style="margin-top:4px;">観測 ' + ST.obsTime + '</div>';
+  if(!best||Math.sqrt(bd)>0.35){ $('info').classList.remove('on'); return; }
+  var M=METRICS[ST.metric], v=metricVal(best,ST.metric);
+  $('infoIn').innerHTML=
+    '<div style="font-size:var(--fs-l);font-weight:800;">'+best.name+' <span class="mut">'+best.kana+'</span></div>'+
+    '<div class="big" style="color:'+(v===null?'#fff':metricColorCSS(ST.metric,v))+'">'+(v===null?'—':v.toFixed(1))+
+      '<span style="font-size:13px;"> '+M.unit+'</span> <span class="mut" style="font-size:11px;">'+M.label+'</span></div>'+
+    '<div class="kv"><span>気温</span><b>'+(best.temp===null?'—':best.temp.toFixed(1)+'℃')+'</b></div>'+
+    '<div class="kv"><span>暑さ指数 WBGT</span><b>'+(best.wbgt===null?'—（湿度観測なし）':best.wbgt.toFixed(1))+'</b></div>'+
+    '<div class="kv"><span>湿度</span><b>'+(best.humidity===null?'—':best.humidity+'%')+'</b></div>'+
+    '<div class="kv"><span>風速</span><b>'+(best.wind===null?'—':best.wind.toFixed(1)+'m/s')+'</b></div>'+
+    '<div class="kv"><span>降水量/h</span><b>'+(best.precipitation1h===null?'—':best.precipitation1h.toFixed(1)+'mm')+'</b></div>'+
+    '<div class="kv"><span>標高 / 位置</span><b class="mut">'+(best.alt!==undefined?best.alt+'m / ':'')+best.lat.toFixed(3)+'°N '+best.lon.toFixed(3)+'°E</b></div>'+
+    '<div class="mut" style="margin-top:4px;">観測 '+ST.obsTime+'</div>';
   $('info').classList.add('on');
 }
 
-/* ===== 14. UI EVENTS ===== */
+/* ===== 14. RAIN NOWCAST ===== */
+var rainTiles=[];
+function loadRainTimes(){
+  return Promise.all([getJSON(EP.NOWC_T1).catch(function(){return[];}),
+                      getJSON(EP.NOWC_T2).catch(function(){return[];})]).then(function(r){
+    var a=(r[0]||[]).concat(r[1]||[]), seen={}, out=[], i;
+    for(i=0;i<a.length;i++){ var e=a[i];
+      if(!e||!e.basetime||!e.validtime||seen[e.validtime]) continue;
+      seen[e.validtime]=1; out.push({basetime:e.basetime,validtime:e.validtime}); }
+    out.sort(function(x,y){ return x.validtime<y.validtime?-1:1; });
+    ST.rainTimes=out;
+    var idx=0; for(i=0;i<out.length;i++) if(out[i].basetime===out[i].validtime) idx=i;
+    ST.rainIdx=out.length?idx:0;
+    $('rainSl').max=Math.max(0,out.length-1); $('rainSl').value=ST.rainIdx;
+    return out;
+  });
+}
+function fmtValid(v){
+  var m=String(v).match(/(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/); if(!m) return v;
+  var d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]));
+  d=new Date(d.getTime()+9*3600*1000);
+  return pad2(d.getUTCMonth()+1)+'/'+pad2(d.getUTCDate())+' '+pad2(d.getUTCHours())+':'+pad2(d.getUTCMinutes());
+}
+function clearRain(){
+  for(var i=0;i<rainTiles.length;i++){ var m=rainTiles[i];
+    gRain.remove(m); if(m.geometry) m.geometry.dispose(); if(m.material) m.material.dispose(); }
+  rainTiles=[];
+}
+function showRain(idx){
+  if(!ST.rainTimes.length) return Promise.resolve();
+  idx=clamp(idx,0,ST.rainTimes.length-1); ST.rainIdx=idx;
+  var t=ST.rainTimes[idx], fc=(t.validtime!==t.basetime);
+  $('rainTimeLbl').innerHTML='<span class="sw" style="display:inline-block;width:9px;height:9px;background:'+
+    (fc?'var(--ac)':'var(--cy)')+';margin-right:6px;vertical-align:middle;"></span>'+
+    fmtValid(t.validtime)+' '+(fc?'予測':'実況');
+  $('stRain').textContent=fmtValid(t.validtime);
+  $('rainSl').value=idx;
+  var z=CFG.RAIN_Z, r=tileRange(z), size=CFG.WORLD/r.n, jobs=[],x,y;
+  for(x=r.x0;x<=r.x1;x++) for(y=r.y0;y<=r.y1;y++) jobs.push({x:x,y:y});
+  clearRain();
+  return Promise.all(jobs.map(function(j){
+    var url=EP.NOWC+t.basetime+'/none/'+t.validtime+'/surf/hrpns/'+z+'/'+j.x+'/'+j.y+'.png';
+    return loadTexture(url,false).then(function(tx){
+      var m=new THREE.Mesh(new THREE.PlaneGeometry(size,size),
+        new THREE.MeshBasicMaterial({map:tx,transparent:true,opacity:0.82,depthWrite:false}));
+      m.rotation.x=-Math.PI/2;
+      m.position.set(wXpx((j.x+0.5)/r.n),1.8,wZpy((j.y+0.5)/r.n));
+      m.visible=ST.rainOn; m.renderOrder=4;
+      gRain.add(m); rainTiles.push(m);
+    }).catch(function(){});
+  }));
+}
+function renderRainLegend(){
+  var h='<div class="kv mut"><span>強さ (mm/h)</span><span></span></div>';
+  for(var i=0;i<RAIN_LUT.length;i++){ var c=RAIN_LUT[i].c;
+    h+='<div class="kv"><span>'+RAIN_LUT[i].t+'</span><b><span class="sw" style="display:inline-block;width:22px;height:11px;border-radius:2px;background:rgb('+c[0]+','+c[1]+','+c[2]+')"></span></b></div>'; }
+  $('rainLg').innerHTML=h;
+}
+var playT=null;
+function startPlay(){
+  if(!ST.rainTimes.length) return;
+  if(!ST.rainOn){ ST.rainOn=true; syncBtns(); }
+  ST.playing=true; syncBtns(); var busy=false;
+  playT=setInterval(function(){
+    if(busy) return; busy=true;
+    showRain((ST.rainIdx+1)%ST.rainTimes.length).then(function(){ busy=false; });
+  },700);
+}
+function stopPlay(){ ST.playing=false; if(playT) clearInterval(playT); playT=null; syncBtns(); }
+
+/* ===== 15. TYPHOON ===== */
+function numDeep(v){
+  if(v===null||v===undefined) return null;
+  if(typeof v==='number') return isFinite(v)?v:null;
+  if(typeof v==='string'){ var n=parseFloat(v); return isFinite(n)?n:null; }
+  if(typeof v==='object'){ if('value' in v) return numDeep(v.value); if('degree' in v) return numDeep(v.degree); }
+  return null;
+}
+function strDeep(v){
+  if(v===null||v===undefined) return '';
+  if(typeof v==='string'||typeof v==='number') return String(v);
+  if(typeof v==='object'){ if('value' in v) return strDeep(v.value); if('text' in v) return strDeep(v.text); }
+  return '';
+}
+function parseTime(s){
+  if(!s) return null; s=String(s);
+  if(s.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/)) return new Date(s).getTime();
+  var m=s.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/);
+  if(m) return Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]);
+  return null;
+}
+function collectPts(obj,out,depth){
+  depth=depth||0; if(!obj||depth>9) return;
+  if(Array.isArray(obj)){ for(var i=0;i<obj.length;i++) collectPts(obj[i],out,depth+1); return; }
+  if(typeof obj!=='object') return;
+  var lat=numDeep(obj.lat!==undefined?obj.lat:(obj.latitude!==undefined?obj.latitude:null));
+  var lon=numDeep(obj.lon!==undefined?obj.lon:(obj.longitude!==undefined?obj.longitude:(obj.lng!==undefined?obj.lng:null)));
+  if(lat===null&&obj.center) lat=numDeep(obj.center.lat);
+  if(lon===null&&obj.center) lon=numDeep(obj.center.lon);
+  if(lat!==null&&lon!==null&&lat>-20&&lat<70&&lon>90&&lon<200){
+    var tm=obj.validtime||obj.time||obj.datetime||obj.date||obj._dateTime||obj.dateTime;
+    out.push({lat:lat,lon:lon,t:parseTime(strDeep(tm)),
+      pres:numDeep(obj.pressure!==undefined?obj.pressure:obj.centerPressure),
+      wind:numDeep(obj.maximumWind!==undefined?obj.maximumWind:(obj.wind!==undefined?obj.wind:obj.windSpeed))});
+  }
+  for(var k in obj) if(Object.prototype.hasOwnProperty.call(obj,k)) collectPts(obj[k],out,depth+1);
+}
+function loadTyphoon(){
+  return getJSON(EP.TY_TARGET).then(function(ids){
+    if(!ids||!ids.length){ ST.typhoons=[]; renderTyphoon(); return; }
+    var list=[],i;
+    for(i=0;i<ids.length;i++){ var id=typeof ids[i]==='string'?ids[i]:strDeep(ids[i]); if(id) list.push(id); }
+    return Promise.all(list.map(function(id){
+      return Promise.all([
+        getJSON(EP.TY_DATA+id+'/specifications.json').catch(function(){return null;}),
+        getJSON(EP.TY_DATA+id+'/forecast.json').catch(function(){return null;})
+      ]).then(function(r){
+        var pts=[]; collectPts(r[0],pts,0); collectPts(r[1],pts,0);
+        var seen={},uniq=[],k;
+        for(k=0;k<pts.length;k++){
+          var key=pts[k].lat.toFixed(2)+'/'+pts[k].lon.toFixed(2)+'/'+(pts[k].t||k);
+          if(seen[key]) continue; seen[key]=1; uniq.push(pts[k]); }
+        uniq.sort(function(a,b){ return (a.t||0)-(b.t||0); });
+        var nm='';
+        try{ var mm=JSON.stringify(r[0]||{}).match(/"(?:name|typhoonName|nameKana|nameJp)"\s*:\s*"([^"]+)"/); if(mm) nm=mm[1]; }catch(e){}
+        return {id:id,name:nm,pts:uniq};
+      });
+    })).then(function(res){ ST.typhoons=res.filter(function(x){return x.pts.length>0;}); renderTyphoon(); });
+  }).catch(function(e){ ST.typhoons=[]; $('tyBox').innerHTML='<div class="mut">台風情報を取得できませんでした（'+e.message+'）</div>'; });
+}
+function drawTrack(pts,color,rad){
+  if(pts.length<2) return;
+  var v=pts.map(function(p){ return new THREE.Vector3(wX(p.lon),2.2,wZ(p.lat)); });
+  var g=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(v),Math.max(16,v.length*8),rad,6,false);
+  gTy.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:color,transparent:true,opacity:0.9})));
+}
+function dropLine(p,color,h){
+  var g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(wX(p.lon),0.05,wZ(p.lat)),new THREE.Vector3(wX(p.lon),h,wZ(p.lat))]);
+  gTy.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:color,transparent:true,opacity:0.5})));
+}
+function renderTyphoon(){
+  while(gTy.children.length){ var c=gTy.children[0]; if(c.geometry) c.geometry.dispose(); gTy.remove(c); }
+  $('stTy').textContent=ST.typhoons.length?(ST.typhoons.length+'個'):'なし';
+  if(!ST.typhoons.length){
+    $('tyBox').innerHTML='<div class="card"><div class="big" style="color:#00e58a">0</div><div class="mut">現在、気象庁が情報を発表している台風はありません。</div></div>';
+    ST.tyFocus=null; return;
+  }
+  var now=Date.now(), html='';
+  ST.typhoons.forEach(function(ty,ti){
+    var past=[],fut=[],cur=null,i;
+    for(i=0;i<ty.pts.length;i++){ var p=ty.pts[i];
+      if(p.t===null||p.t<=now+60000){ past.push(p); cur=p; } else fut.push(p); }
+    if(!cur&&ty.pts.length) cur=ty.pts[0];
+    drawTrack(past,0x39d7ff,0.05);
+    if(cur&&fut.length) drawTrack([cur].concat(fut),0xff4d8d,0.045);
+    fut.forEach(function(p){
+      var m=new THREE.Mesh(new THREE.OctahedronGeometry(0.14,0),new THREE.MeshBasicMaterial({color:0xff4d8d}));
+      m.position.set(wX(p.lon),2.2,wZ(p.lat)); gTy.add(m); dropLine(p,0xff4d8d,2.2);
+    });
+    if(cur){
+      var eye=new THREE.Mesh(new THREE.SphereGeometry(0.2,16,12),new THREE.MeshBasicMaterial({color:0xffffff}));
+      eye.position.set(wX(cur.lon),2.6,wZ(cur.lat)); eye.userData.pulse=1; gTy.add(eye);
+      var ring=new THREE.Mesh(new THREE.RingGeometry(0.45,0.56,48),
+        new THREE.MeshBasicMaterial({color:0x39d7ff,side:THREE.DoubleSide,transparent:true,opacity:0.85}));
+      ring.rotation.x=-Math.PI/2; ring.position.set(wX(cur.lon),0.1,wZ(cur.lat)); ring.userData.spin=1; gTy.add(ring);
+      dropLine(cur,0x39d7ff,2.6);
+      if(ti===0) ST.tyFocus=cur;
+    }
+    html+='<div class="card"><div class="kv"><span>'+(ty.name||'台風')+'</span><b>'+ty.id+'</b></div>'+
+      (cur?('<div class="kv"><span>中心位置</span><b>'+cur.lat.toFixed(1)+'°N '+cur.lon.toFixed(1)+'°E</b></div>'+
+      (cur.pres!==null?'<div class="kv"><span>中心気圧</span><b>'+cur.pres+' hPa</b></div>':'')+
+      (cur.wind!==null?'<div class="kv"><span>最大風速</span><b>'+cur.wind+' m/s</b></div>':'')):'')+
+      '<div class="kv"><span>予報点</span><b>'+fut.length+' 点</b></div></div>';
+  });
+  $('tyBox').innerHTML=html;
+  gTy.visible=ST.tyOn;
+}
+
+/* ===== 16. 週間予報 ===== */
+var FC_CITIES=[['札幌','016000'],['盛岡','030000'],['仙台','040000'],['新潟','150000'],
+  ['東京','130000'],['名古屋','230000'],['大阪','270000'],['広島','340000'],
+  ['徳島','360000'],['福岡','400000'],['熊本','430000'],['那覇','471000']];
+function pickWeekly(j){
+  try{
+    var wk=j[1], ts=null, i;
+    for(i=0;i<wk.timeSeries.length;i++){
+      var s=wk.timeSeries[i];
+      if(s.areas&&s.areas[0]&&s.areas[0].tempsMax){ ts=s; break; }
+    }
+    if(!ts) return null;
+    return { dates:ts.timeDefines, max:ts.areas[0].tempsMax, min:ts.areas[0].tempsMin||[] };
+  }catch(e){ return null; }
+}
+function loadForecast(){
+  $('fcBox').innerHTML='<div class="mut">取得中…</div>';
+  return Promise.all(FC_CITIES.map(function(c){
+    return getJSON(EP.FCST+c[1]+'.json').then(function(j){ return {name:c[0],w:pickWeekly(j)}; })
+      .catch(function(){ return {name:c[0],w:null}; });
+  })).then(function(rows){
+    var base=null,i;
+    for(i=0;i<rows.length;i++) if(rows[i].w){ base=rows[i].w.dates; break; }
+    if(!base){ $('fcBox').innerHTML='<div class="mut">週間予報を取得できませんでした</div>'; return; }
+    var DW=['日','月','火','水','木','金','土'];
+    var h='<table class="fc"><tr><th></th>';
+    for(i=0;i<base.length;i++){ var d=new Date(base[i]);
+      h+='<th>'+(d.getMonth()+1)+'/'+d.getDate()+'<br>('+DW[d.getDay()]+')</th>'; }
+    h+='</tr>';
+    rows.forEach(function(r){
+      h+='<tr><td class="c">'+r.name+'</td>';
+      for(i=0;i<base.length;i++){
+        var v=(r.w&&r.w.max&&r.w.max[i]!==undefined&&r.w.max[i]!=='')?Number(r.w.max[i]):null;
+        h+='<td>'+((v===null||!isFinite(v))?'<span class="mut">-</span>':
+          '<b style="color:'+metricColorCSS('temp',v)+'">'+v+'</b>')+'</td>';
+      }
+      h+='</tr>';
+    });
+    h+='</table><div class="mut" style="margin-top:6px;">気象庁 週間天気予報（最高気温 ℃）／毎日更新</div>';
+    $('fcBox').innerHTML=h;
+  });
+}
+
+/* ===== 17. 速報天気図 ===== */
+function collectPng(o,out,d){
+  d=d||0; if(!o||d>6) return;
+  if(typeof o==='string'){ if(/\d{14}.*\.png$/.test(o)) out.push(o); return; }
+  if(Array.isArray(o)){ for(var i=0;i<o.length;i++) collectPng(o[i],out,d+1); return; }
+  if(typeof o==='object') for(var k in o) if(Object.prototype.hasOwnProperty.call(o,k)) collectPng(o[k],out,d+1);
+}
+function loadChart(){
+  $('chartMsg').textContent='取得中…';
+  return getJSON(EP.WMAP_LIST).then(function(j){
+    var p=[]; collectPng(j,p,0);
+    if(!p.length) throw new Error('画像なし');
+    p.sort(); var f=p[p.length-1], img=$('chartImg');
+    img.onload=function(){ img.style.display='block'; $('chartMsg').textContent='速報天気図（前線・高低気圧）'; };
+    img.onerror=function(){ $('chartMsg').textContent='画像の読み込みに失敗しました'; };
+    img.src=EP.WMAP_PNG+f;
+  }).catch(function(e){ $('chartMsg').textContent='取得できませんでした（'+e.message+'）'; });
+}
+
+/* ===== 18. UI ===== */
 function syncBtns(){
-  $('btnPillar').textContent = '3D柱 ' + (ST.pillar ? 'ON' : 'OFF');
-  $('btnPillar').classList.toggle('on', ST.pillar);
-  $('btnRain').textContent = '雨雲 ' + (ST.rainOn ? 'ON' : 'OFF');
-  $('btnRain').classList.toggle('on', ST.rainOn);
-  $('btnRain3D').classList.toggle('on', ST.rain3D);
-  $('btnTy').textContent = '台風 ' + (ST.tyOn ? 'ON' : 'OFF');
-  $('btnTy').classList.toggle('on', ST.tyOn);
-  $('btnStyle').textContent = '地図：' + (ST.neon ? 'NEON' : '標準');
-  $('btnStyle').classList.toggle('on', ST.neon);
-  $('btnHiRes').textContent = '高精細 ' + (ST.hiRes ? 'ON' : 'OFF');
-  $('btnHiRes').classList.toggle('on', ST.hiRes);
-  $('btnGrid').textContent = '緯経線 ' + (ST.gridOn ? 'ON' : 'OFF');
-  $('btnGrid').classList.toggle('on', ST.gridOn);
-  $('btnPlay').textContent = ST.playing ? '⏸ 停止' : '▶ 再生';
-  $('btnPlay').classList.toggle('on', ST.playing);
+  $('btnRain').classList.toggle('on',ST.rainOn); $('btnRain').classList.toggle('off',!ST.rainOn);
+  $('btnTy').classList.toggle('on',ST.tyOn); $('btnTy').classList.toggle('off',!ST.tyOn);
+  $('btnRainSheet').textContent='雨雲 '+(ST.rainOn?'ON':'OFF'); $('btnRainSheet').classList.toggle('on',ST.rainOn);
+  $('btnPlay').textContent=ST.playing?'⏸ 停止':'▶ 再生'; $('btnPlay').classList.toggle('on',ST.playing);
+  $('btnBase').textContent='地図：'+(ST.base==='sat'?'衛星':'淡色'); $('btnBase').classList.add('on');
+  $('btnHiRes').textContent='高精細 '+(ST.hiRes?'ON':'OFF'); $('btnHiRes').classList.toggle('on',ST.hiRes);
+  $('btnGrid').textContent='緯経線 '+(ST.gridOn?'ON':'OFF'); $('btnGrid').classList.toggle('on',ST.gridOn);
+  $('btnSurf').textContent='分布 '+(ST.surf?'ON':'OFF'); $('btnSurf').classList.toggle('on',ST.surf);
+  $('btnRelief').textContent='起伏 '+(ST.relief>0?('×'+ST.relief.toFixed(1)):'＋'); $('btnRelief').classList.toggle('on',ST.relief>0);
+  $('btnLabels').textContent='都市名 '+(ST.labels?'ON':'OFF'); $('btnLabels').classList.toggle('on',ST.labels);
 }
 function saveSet(){
-  lsSet(LS.SET, {
-    metric: ST.metric, pillar: ST.pillar, rainOn: ST.rainOn, rain3D: ST.rain3D,
-    tyOn: ST.tyOn, hiRes: ST.hiRes, neon: ST.neon, gridOn: ST.gridOn, hScale: ST.hScale
-  });
+  lsSet(LS.SET,{metric:ST.metric,surf:ST.surf,relief:ST.relief,labels:ST.labels,opacity:ST.opacity,
+    rainOn:ST.rainOn,tyOn:ST.tyOn,hiRes:ST.hiRes,base:ST.base,gridOn:ST.gridOn});
 }
 function loadSet(){
-  var s = lsGet(LS.SET, 0);
-  if (!s) return;
-  ['metric','pillar','rainOn','rain3D','tyOn','hiRes','neon','gridOn','hScale'].forEach(function(k){
-    if (s[k] !== undefined) ST[k] = s[k];
-  });
-  if (!METRICS[ST.metric]) ST.metric = 'temp';
+  var s=lsGet(LS.SET,0); if(!s) return;
+  ['metric','surf','relief','labels','opacity','rainOn','tyOn','hiRes','base','gridOn'].forEach(function(k){
+    if(s[k]!==undefined) ST[k]=s[k]; });
+  if(!METRICS[ST.metric]) ST.metric='temp';
 }
-
+function openTab(p){
+  ST.tab=p;
+  qsa('#nav .nv').forEach(function(x){ x.classList.toggle('on',x.dataset.p===p); });
+  qsa('.pane').forEach(function(x){ x.classList.remove('on'); });
+  if(p==='map'){ $('sheet').classList.remove('open'); return; }
+  var id=(p==='ana'?'pAna':(p==='lst'?'pLst':'pSpc'));
+  $(id).classList.add('on');
+  $('sheet').classList.add('open');
+}
 function initUI(){
-  $('vLbl').textContent = APP_VERSION;
-  $('vLbl2').textContent = APP_VERSION;
-  renderRainLegend();
-
-  qsa('#tabs .tab').forEach(function(b){
-    b.addEventListener('click', function(){
-      qsa('#tabs .tab').forEach(function(x){ x.classList.remove('on'); });
-      qsa('.pane').forEach(function(x){ x.classList.remove('on'); });
-      b.classList.add('on');
-      $(b.dataset.p).classList.add('on');
-      $('sheet').classList.remove('hide');
-      $('btnSheet').textContent = '▾';
+  $('vLbl').textContent=APP_VERSION; $('vLbl2').textContent=APP_VERSION;
+  renderRainLegend(); renderLegend();
+  qsa('#nav .nv').forEach(function(b){ b.addEventListener('click',function(){ openTab(b.dataset.p); }); });
+  qsa('.sb').forEach(function(b){
+    b.addEventListener('click',function(){
+      qsa('.sb').forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on'); ST.metric=b.dataset.metric;
+      updateSurface(); renderAll(); saveSet();
     });
   });
-
-  qsa('[data-metric]').forEach(function(b){
-    b.addEventListener('click', function(){
-      qsa('[data-metric]').forEach(function(x){ x.classList.remove('on'); });
-      b.classList.add('on');
-      ST.metric = b.dataset.metric;
-      updatePillars(); renderStats(); saveSet();
-    });
-  });
-
-  $('btnPillar').addEventListener('click', function(){
-    ST.pillar = !ST.pillar; if (ameMesh) ameMesh.visible = ST.pillar; syncBtns(); saveSet();
-  });
-  $('btnScaleUp').addEventListener('click', function(){ ST.hScale = clamp(ST.hScale*1.3, 0.3, 4); updatePillars(); saveSet(); });
-  $('btnScaleDn').addEventListener('click', function(){ ST.hScale = clamp(ST.hScale/1.3, 0.3, 4); updatePillars(); saveSet(); });
-
-  $('btnRain').addEventListener('click', function(){
-    ST.rainOn = !ST.rainOn;
-    rainTilesFlat.forEach(function(m){ m.visible = ST.rainOn && !ST.rain3D; });
-    if (rainCols) rainCols.visible = ST.rainOn && ST.rain3D;
-    syncBtns(); saveSet();
-  });
-  $('btnRain3D').addEventListener('click', function(){
-    ST.rain3D = !ST.rain3D; syncBtns(); saveSet();
-    var b = $('btnRain3D'); b.disabled = true;
-    showRain(ST.rainIdx).then(function(){ b.disabled = false; });
-  });
-  $('rainSl').addEventListener('input', function(){
-    stopPlay();
-    showRain(parseInt(this.value, 10));
-  });
-  $('btnPlay').addEventListener('click', function(){ ST.playing ? stopPlay() : startPlay(); });
-
-  $('btnTy').addEventListener('click', function(){ ST.tyOn = !ST.tyOn; gTy.visible = ST.tyOn; syncBtns(); saveSet(); });
-  $('btnTyFly').addEventListener('click', function(){
-    if (ST.tyFocus) flyTo(ST.tyFocus.lon, ST.tyFocus.lat, 9);
-    else toast('追尾対象の台風がありません');
-  });
-
-  $('btnChart').addEventListener('click', function(){ loadChart(); });
-
-  $('btnStyle').addEventListener('click', function(){ ST.neon = !ST.neon; setMapStyle(); syncBtns(); saveSet(); });
-  $('btnHiRes').addEventListener('click', function(){ ST.hiRes = !ST.hiRes; setHiRes(ST.hiRes); syncBtns(); saveSet(); });
-  $('btnGrid').addEventListener('click', function(){ ST.gridOn = !ST.gridOn; gGrid.visible = ST.gridOn; syncBtns(); saveSet(); });
-  $('btnClear').addEventListener('click', function(){
+  $('btnRain').addEventListener('click',function(){ ST.rainOn=!ST.rainOn;
+    rainTiles.forEach(function(m){ m.visible=ST.rainOn; }); syncBtns(); saveSet(); });
+  $('btnRainSheet').addEventListener('click',function(){ $('btnRain').click(); });
+  $('btnTy').addEventListener('click',function(){ ST.tyOn=!ST.tyOn; gTy.visible=ST.tyOn; syncBtns(); saveSet(); });
+  $('rainSl').addEventListener('input',function(){ stopPlay(); showRain(parseInt(this.value,10)); });
+  $('btnPlay').addEventListener('click',function(){ ST.playing?stopPlay():startPlay(); });
+  $('btnTyFly').addEventListener('click',function(){
+    if(ST.tyFocus){ openTab('map'); flyTo(ST.tyFocus.lon,ST.tyFocus.lat,8); } else toast('追尾対象の台風がありません'); });
+  $('btnFc').addEventListener('click',function(){ var b=this; b.disabled=true;
+    loadForecast().then(function(){ b.disabled=false; }); });
+  $('btnChart').addEventListener('click',function(){ loadChart(); });
+  $('btnBase').addEventListener('click',function(){ ST.base=(ST.base==='sat'?'pale':'sat'); setBaseStyle(); syncBtns(); saveSet(); });
+  $('btnHiRes').addEventListener('click',function(){ ST.hiRes=!ST.hiRes; setHiRes(ST.hiRes); syncBtns(); saveSet(); });
+  $('btnGrid').addEventListener('click',function(){ ST.gridOn=!ST.gridOn; gGrid.visible=ST.gridOn; syncBtns(); saveSet(); });
+  $('btnSurf').addEventListener('click',function(){ ST.surf=!ST.surf;
+    if(SURF.mesh) SURF.mesh.visible=ST.surf; syncBtns(); saveSet(); });
+  $('btnRelief').addEventListener('click',function(){
+    ST.relief=ST.relief>=1.5?0:(ST.relief+0.5);
+    if(SURF.mat) SURF.mat.uniforms.uH.value=ST.relief*METRICS[ST.metric].relief;
+    syncBtns(); saveSet(); });
+  $('btnLabels').addEventListener('click',function(){ ST.labels=!ST.labels; syncBtns(); saveSet(); });
+  $('opSl').addEventListener('input',function(){ ST.opacity=this.value/100;
+    if(SURF.mat) SURF.mat.uniforms.uOp.value=ST.opacity; saveSet(); });
+  $('btnReload').addEventListener('click',function(){ refreshAll(true); });
+  $('btnClear').addEventListener('click',function(){
     try{ localStorage.removeItem(LS.TABLE); localStorage.removeItem(LS.SET); }catch(e){}
-    tileCache.forEach(function(t){ if (t.dispose) t.dispose(); });
-    tileCache.clear();
-    toast('キャッシュを削除しました。再読込します');
-    setTimeout(function(){ location.reload(); }, 900);
-  });
-
-  $('btnHome').addEventListener('click', function(){ ST.userMoved = false; camHome(); });
-  $('btnSheet').addEventListener('click', function(){
-    var h = $('sheet').classList.toggle('hide');
-    $('btnSheet').textContent = h ? '▴' : '▾';
-  });
-  $('infoX').addEventListener('click', function(){ $('info').classList.remove('on'); });
-  $('btnReload').addEventListener('click', function(){ refreshAll(true); });
-  $('btnUpd').addEventListener('click', function(){ location.reload(true); });
-  $('btnGeo').addEventListener('click', function(){
-    if (!navigator.geolocation){ toast('位置情報が使えません'); return; }
+    toast('キャッシュを削除しました。再読込します'); setTimeout(function(){ location.reload(); },900); });
+  $('btnHome').addEventListener('click',function(){ ST.userMoved=false; camHome(); });
+  $('btnCfg').addEventListener('click',function(){ openTab(ST.tab==='spc'?'map':'spc'); });
+  $('infoX').addEventListener('click',function(){ $('info').classList.remove('on'); });
+  $('btnUpd').addEventListener('click',function(){ location.reload(); });
+  $('btnGeo').addEventListener('click',function(){
+    if(!navigator.geolocation){ toast('位置情報が使えません'); return; }
     toast('現在地を取得中…');
-    navigator.geolocation.getCurrentPosition(function(p){
-      flyTo(p.coords.longitude, p.coords.latitude, 5);
-    }, function(){ toast('現在地を取得できませんでした'); }, { timeout: 8000, enableHighAccuracy: false });
+    navigator.geolocation.getCurrentPosition(function(p){ flyTo(p.coords.longitude,p.coords.latitude,4); },
+      function(){ toast('現在地を取得できませんでした'); },{timeout:8000,enableHighAccuracy:false});
   });
-
+  $('opSl').value=Math.round(ST.opacity*100);
+  qsa('.sb').forEach(function(x){ x.classList.toggle('on',x.dataset.metric===ST.metric); });
   syncBtns();
 }
 
-/* ===== 15. PLAY (雨雲アニメーション) ===== */
-var playT = null;
-function startPlay(){
-  if (!ST.rainTimes.length) return;
-  ST.playing = true; syncBtns();
-  var busy = false;
-  playT = setInterval(function(){
-    if (busy) return;
-    busy = true;
-    var next = (ST.rainIdx + 1) % ST.rainTimes.length;
-    showRain(next).then(function(){ busy = false; });
-  }, 700);
-}
-function stopPlay(){
-  ST.playing = false;
-  if (playT) clearInterval(playT);
-  playT = null;
-  syncBtns();
-}
-
-/* ===== 16. REFRESH / UPDATE CHECK ===== */
+/* ===== 19. REFRESH / UPDATE ===== */
 function refreshAll(manual){
-  var b = $('btnReload'); b.disabled = true;
-  if (manual) toast('最新データを取得中…');
+  if(manual) toast('最新データを取得中…');
   return Promise.all([
-    loadAmedas().catch(function(e){ toast('アメダス取得失敗: ' + e.message); }),
+    loadAmedas().catch(function(e){ toast('アメダス取得失敗: '+e.message); }),
     loadRainTimes().then(function(){ return showRain(ST.rainIdx); }).catch(function(){}),
     loadTyphoon().catch(function(){})
-  ]).then(function(){
-    b.disabled = false;
-    if (manual) toast('更新しました（' + ST.obsTime + '）');
-  });
+  ]).then(function(){ if(manual) toast('更新しました（'+ST.obsTime+'）'); });
 }
 function checkUpdate(){
-  var url = location.pathname + '?v=' + Date.now();
-  fetchTO(url).then(function(r){ return r.text(); }).then(function(t){
-    var m = t.match(/APP_VERSION\s*=\s*'([\d.]+)'/);
-    if (m && m[1] !== APP_VERSION){
-      $('newV').textContent = 'v' + m[1];
-      $('upd').classList.add('on');
-    }
+  fetchTO(location.pathname+'?v='+Date.now()).then(function(r){ return r.text(); }).then(function(t){
+    var m=t.match(/APP_VERSION\s*=\s*'([\d.]+)'/);
+    if(m&&m[1]!==APP_VERSION){ $('newV').textContent='v'+m[1]; $('upd').classList.add('on'); }
   }).catch(function(){});
 }
-document.addEventListener('visibilitychange', function(){
-  if (document.hidden) return;
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden) return;
   checkUpdate();
-  if (Date.now() - ST.lastFetch > CFG.AUTO_REFRESH_MS) refreshAll(false);
+  if(Date.now()-ST.lastFetch>CFG.AUTO_MS) refreshAll(false);
 });
+setInterval(function(){ if(!document.hidden&&Date.now()-ST.lastFetch>CFG.AUTO_MS) refreshAll(false); },60000);
 
-/* ===== 17. RENDER LOOP ===== */
+/* ===== 20. LOOP ===== */
 function animate(){
   requestAnimationFrame(animate);
-  var t = clock.getElapsedTime();
-  for (var i=0;i<gTy.children.length;i++){
-    var o = gTy.children[i];
-    if (o.userData.pulse){ var s = 1 + Math.sin(t*3)*0.22; o.scale.set(s,s,s); }
-    if (o.userData.spin){ o.rotation.z = t * 1.2; }
+  var t=clock.getElapsedTime();
+  for(var i=0;i<gTy.children.length;i++){
+    var o=gTy.children[i];
+    if(o.userData.pulse){ var s=1+Math.sin(t*3)*0.22; o.scale.set(s,s,s); }
+    if(o.userData.spin) o.rotation.z=t*1.2;
   }
-  renderer.render(scene, camera);
+  updateLabels();
+  renderer.render(scene,camera);
 }
 
-/* ===== 18. BOOT ===== */
+/* ===== 21. BOOT ===== */
 function main(){
-  if (!window.THREE){
-    boot(100, 'Three.js の読み込みに失敗しました。通信環境をご確認ください。');
-    return;
-  }
-  loadSet();
-  initThree();
-  initControls();
-  initUI();
-  gGrid.visible = ST.gridOn;
-  camHome();
-  animate();
-
-  boot(6, '地図タイルを読み込み中…');
-  buildMapLayer(CFG.MAP_Z_LOW, mapTiles.low, 0, function(p){ boot(6 + p*14, '地図（広域）'); })
+  if(!window.THREE){ boot(100,'Three.js の読み込みに失敗しました'); return; }
+  loadSet(); initThree(); initControls(); initLabels(); initUI();
+  gGrid.visible=ST.gridOn; camHome(); animate();
+  boot(6,'衛星タイルを読み込み中…');
+  buildMapLayer(CFG.MAP_Z_LOW,mapTiles.low,0,function(p){ boot(6+p*14,'衛星地図（広域）'); })
+    .then(function(){ boot(20,'衛星地図（高精細）');
+      return buildMapLayer(CFG.MAP_Z_HI,mapTiles.hi,0.004,function(p){ boot(20+p*32,'衛星地図（高精細）'); }); })
     .then(function(){
-      boot(20, '地図（高精細）を読み込み中…');
-      return buildMapLayer(CFG.MAP_Z_HI, mapTiles.hi, 0.004, function(p){ boot(20 + p*28, '地図（高精細）'); });
-    })
+      setHiRes(ST.hiRes);
+      if(permCache.size===0){
+        toast('地図タイルを取得できません。プレビューではなくSafariでGitHub PagesのURLを開いてください',6000);
+      }
+      boot(54,'アメダス地点表を取得中…'); return loadAmedas(); })
+    .catch(function(e){ toast('アメダス取得失敗: '+e.message); })
     .then(function(){
-      setHiRes(ST.hiRes); setMapStyle();
-      boot(50, 'アメダス地点表を取得中…');
-      return loadAmedas();
-    })
-    .catch(function(e){ toast('アメダス取得失敗: ' + e.message); })
-    .then(function(){
-      boot(100, '完了');
-      setTimeout(bootDone, 260);
-      checkUpdate();
-      // 以降はバックグラウンド取得（操作をブロックしない）
-      loadRainTimes()
-        .then(function(){ return showRain(ST.rainIdx); })
-        .catch(function(){ $('rainTimeLbl').textContent = '雨雲データを取得できませんでした'; });
+      boot(100,'完了'); setTimeout(bootDone,260); checkUpdate();
+      if(permCache.size===0) $('stTxt').textContent='通信ブロック環境（Safariで開いてください）';
+      loadRainTimes().then(function(){ return showRain(ST.rainIdx); })
+        .catch(function(){ $('rainTimeLbl').textContent='雨雲データを取得できませんでした'; });
       loadTyphoon().catch(function(){});
+      loadForecast().catch(function(){});
     });
 }
 main();
 </script>
 </body>
 </html>
-
